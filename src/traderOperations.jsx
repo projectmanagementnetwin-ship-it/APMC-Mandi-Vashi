@@ -1,6 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, CheckCircle2, ClipboardList, Download, FileText, History, LayoutDashboard, Percent, Plus, Printer, QrCode, Search, X } from 'lucide-react'
+import { getActiveRate, todayDateKey } from './commodityRates'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -206,10 +207,13 @@ export function Billing() {
   const [previewInvoice, setPreviewInvoice] = useState(null)
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
   const totalAmount = Number(form.quantity || 0) * Number(form.rate || 0)
+  const approvedRate = getActiveRate(form.commodity, todayDateKey())
   const validate = () => {
     const next = {}
     if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
     if (!form.rate || Number(form.rate) <= 0) next.rate = 'Enter unit rate.'
+    else if (approvedRate && Number(form.rate) < approvedRate.minRate) next.rate = "Entered selling rate is below today's approved market rate."
+    else if (approvedRate && Number(form.rate) > approvedRate.maxRate) next.rate = "Entered selling rate exceeds today's approved market rate."
     if (!form.buyerName.trim()) next.buyerName = 'Enter buyer name.'
     return next
   }
@@ -232,6 +236,10 @@ export function Billing() {
         <Select label="Commodity *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })} full/>
         <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="620"/>
         <Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/>
+        <div style={{ gridColumn: '1 / -1' }}>
+          {approvedRate ? <div className="lookup-success"><CheckCircle2 size={18}/><span><strong>Today's Approved Market Rate</strong><small>{money(approvedRate.minRate)} – {money(approvedRate.maxRate)} per {approvedRate.unit}</small></span></div>
+          : <div className="alert warning"><span>No approved market rate has been published for {form.commodity} today. Rate entry will not be validated.</span></div>}
+        </div>
         <Field label="Unit Rate *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={errors.rate} placeholder="820" full/>
         <label className="field read-field" style={{ gridColumn: '1 / -1' }}><span>Total Sale Amount (Auto Calculated)</span><output>{money(totalAmount)}</output></label>
         <Field label="Buyer Name *" value={form.buyerName} onChange={(value) => update({ buyerName: value })} error={errors.buyerName} placeholder="Buyer / purchaser name"/>
