@@ -12,7 +12,9 @@ export const traderOperationsNav = [
   { label: 'Notifications', path: '/trader/notifications', icon: Bell },
 ]
 
-const currentTrader = { name: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', license: 'APMC/DF/2018/214', commissionRate: 0.75 }
+const currentTrader = { name: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', license: 'APMC/DF/2018/214' }
+const marketFeeRate = 0.75
+const governmentFeeRate = 0.50
 const commodityTypes = ['Cashew W320', 'Black Pepper', 'Cardamom', 'Turmeric Fingers', 'Almonds Mamra', 'Raisins Green', 'Pistachios Roasted', 'Dry Ginger']
 const units = ['Kg', 'Bags', 'Boxes']
 const invoiceStatuses = ['Draft', 'Generated', 'Cancelled']
@@ -42,7 +44,7 @@ function financialYearOf(monthKey) { const date = new Date(`1 ${monthKey}`); con
 function statementNumberFor(monthKey) { const [monthName, year] = monthKey.split(' '); return `CS-${year}-${monthName.slice(0, 3).toUpperCase()}` }
 function dueDateFor(monthKey) { const date = new Date(`1 ${monthKey}`); date.setMonth(date.getMonth() + 1); date.setDate(10); return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) }
 function defaultStatement(monthKey) { return { localPurchase: 0, paidAmount: 0, statementNumber: statementNumberFor(monthKey), dueDate: dueDateFor(monthKey) } }
-let statementState = { 'July 2026': { localPurchase: 48800, paidAmount: 3000, statementNumber: statementNumberFor('July 2026'), dueDate: dueDateFor('July 2026') } }
+let statementState = { 'July 2026': { localPurchase: 48800, paidAmount: 5000, statementNumber: statementNumberFor('July 2026'), dueDate: dueDateFor('July 2026') } }
 const statementListeners = new Set()
 function stNotify() { statementListeners.forEach((fn) => fn()) }
 function stSubscribe(fn) { statementListeners.add(fn); return () => statementListeners.delete(fn) }
@@ -54,11 +56,13 @@ function computeStatement(monthKey, invoices, statements) {
   const grossSales = invoices.filter((row) => row.monthKey === monthKey && row.status === 'Generated').reduce((sum, row) => sum + row.totalAmount, 0)
   const localPurchase = Number(st.localPurchase || 0)
   const netSales = Math.max(0, grossSales - localPurchase)
-  const commissionAmount = netSales * (currentTrader.commissionRate / 100)
+  const marketFee = netSales * (marketFeeRate / 100)
+  const governmentFee = netSales * (governmentFeeRate / 100)
+  const totalPayable = marketFee + governmentFee
   const paidAmount = Number(st.paidAmount || 0)
-  const outstanding = Math.max(0, commissionAmount - paidAmount)
-  const status = commissionAmount <= 0 ? 'No Commission Due' : paidAmount <= 0 ? 'Pending' : outstanding <= 0 ? 'Paid' : 'Partially Paid'
-  return { monthKey, statementNumber: st.statementNumber, dueDate: st.dueDate, grossSales, localPurchase, netSales, commissionRate: currentTrader.commissionRate, commissionAmount, paidAmount, outstanding, status }
+  const outstanding = Math.max(0, totalPayable - paidAmount)
+  const status = totalPayable <= 0 ? 'No Commission Due' : paidAmount <= 0 ? 'Pending' : outstanding <= 0 ? 'Paid' : 'Partially Paid'
+  return { monthKey, statementNumber: st.statementNumber, dueDate: st.dueDate, grossSales, localPurchase, netSales, marketFeeRate, governmentFeeRate, marketFee, governmentFee, totalPayable, paidAmount, outstanding, status }
 }
 
 let auditSeq = 1002
@@ -71,7 +75,7 @@ let auditRows = [
   { id: 'AL-0996', date: '15 Jul 2026', time: '01:05 PM', activity: 'Invoice Cancelled', reference: 'INV-2026-4096', status: 'Info', details: 'Invoice cancelled for Dry Ginger · buyer withdrew order' },
   { id: 'AL-0995', date: '22 Jul 2026', time: '10:00 AM', activity: 'Commission Generated', reference: 'CS-2026-JUL', status: 'Success', details: 'Monthly commission statement generated for July 2026' },
   { id: 'AL-0994', date: '23 Jul 2026', time: '11:15 AM', activity: 'Payment Failed', reference: 'CS-2026-JUL', status: 'Failed', details: 'UPI payment timed out before confirmation' },
-  { id: 'AL-0993', date: '25 Jul 2026', time: '02:30 PM', activity: 'Payment Completed', reference: 'CS-2026-JUL', status: 'Success', details: 'Commission payment of ₹3,000 completed via ICICI QR' },
+  { id: 'AL-0993', date: '25 Jul 2026', time: '02:30 PM', activity: 'Payment Completed', reference: 'CS-2026-JUL', status: 'Success', details: 'Commission payment of ₹5,000 completed via ICICI QR' },
   { id: 'AL-0992', date: '25 Jul 2026', time: '02:31 PM', activity: 'Receipt Downloaded', reference: 'RCPT-2026-5500', status: 'Info', details: 'Payment receipt downloaded' },
 ]
 const auditListeners = new Set()
@@ -287,7 +291,7 @@ export function CommissionSummary() {
   const [showStatement, setShowStatement] = useState(false)
   const statement = computeStatement(month, invoices, statements)
   const saveDeduction = () => { updateStatement(month, { localPurchase: Number(localPurchaseInput || 0) }); pushAudit({ activity: 'Commission Generated', reference: statement.statementNumber, details: `Local purchase deduction updated for ${month}` }); setLocalPurchaseInput('') }
-  const downloadStatement = () => { const file = new Blob([`APMC Digital Mandi - Commission Statement\n${statement.statementNumber} · ${month}\nGross Sales: ${money(statement.grossSales)}\nLocal Purchase Deduction: ${money(statement.localPurchase)}\nNet Commissionable Sales: ${money(statement.netSales)}\nCommission %: ${statement.commissionRate}%\nCommission Amount: ${money(statement.commissionAmount)}\nPaid: ${money(statement.paidAmount)}\nOutstanding: ${money(statement.outstanding)}\nStatus: ${statement.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${statement.statementNumber}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadStatement = () => { const file = new Blob([`APMC Digital Mandi - Commission Statement\n${statement.statementNumber} · ${month}\nGross Sales: ${money(statement.grossSales)}\nLess Local Purchase: ${money(statement.localPurchase)}\nNet Commissionable Sales: ${money(statement.netSales)}\nAPMC Market Fee (${statement.marketFeeRate}%): ${money(statement.marketFee)}\nGovernment Fee (${statement.governmentFeeRate}%): ${money(statement.governmentFee)}\n--------------------------------\nTotal Amount Payable: ${money(statement.totalPayable)}\nPaid: ${money(statement.paidAmount)}\nOutstanding: ${money(statement.outstanding)}\nStatus: ${statement.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${statement.statementNumber}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
     <Head title="Commission Summary"/>
     <div className="dashboard-filters">
@@ -296,13 +300,13 @@ export function CommissionSummary() {
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
       <Kpi label="Gross Sales" value={money(statement.grossSales)} note="From generated invoices"/>
-      <Kpi label="Local Purchase Deduction" value={money(statement.localPurchase)} note="Trader-entered deduction"/>
+      <Kpi label="Less Local Purchase" value={money(statement.localPurchase)} note="Trader-entered deduction"/>
       <Kpi label="Net Commissionable Sales" value={money(statement.netSales)} note="Gross Sales - Local Purchase"/>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginTop: '.75rem' }}>
-      <Kpi label="Commission %" value={`${statement.commissionRate}%`} note="Trader category rate"/>
-      <Kpi label="Commission Amount" value={money(statement.commissionAmount)} note="Net Sales x Commission %"/>
-      <Kpi label="Outstanding Amount" value={money(statement.outstanding)} note={statement.status}/>
+      <Kpi label={`APMC Market Fee (${statement.marketFeeRate}%)`} value={money(statement.marketFee)} note="Net Commissionable Sales x Market Fee"/>
+      <Kpi label={`Government Fee (${statement.governmentFeeRate}%)`} value={money(statement.governmentFee)} note="Net Commissionable Sales x Government Fee"/>
+      <Kpi label="Total Amount Payable" value={money(statement.totalPayable)} note={statement.status}/>
     </div>
     <article className="panel">
       <PanelTitle title="Adjust Local Purchase" note="Enter local purchase amount to deduct before commission calculation"/>
@@ -323,9 +327,9 @@ export function CommissionSummary() {
     {showStatement && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setShowStatement(false)}><X size={19}/></button>
       <div className="modal-pass-head"><div><p>APMC VASHI · COMMISSION STATEMENT</p><h2>{statement.statementNumber}</h2><span>{month} · Due {statement.dueDate}</span></div></div>
       <div className="modal-pass-grid">
-        <PassItem label="Gross Sales" value={money(statement.grossSales)}/><PassItem label="Local Purchase Deduction" value={money(statement.localPurchase)}/><PassItem label="Net Commissionable Sales" value={money(statement.netSales)}/>
-        <PassItem label="Commission %" value={`${statement.commissionRate}%`}/><PassItem label="Commission Amount" value={money(statement.commissionAmount)}/><PassItem label="Paid Amount" value={money(statement.paidAmount)}/>
-        <PassItem label="Outstanding Amount" value={money(statement.outstanding)}/><PassItem label="Status" value={statement.status}/><PassItem label="Financial Year" value={financialYearOf(month)}/>
+        <PassItem label="Gross Sales" value={money(statement.grossSales)}/><PassItem label="Less Local Purchase" value={money(statement.localPurchase)}/><PassItem label="Net Commissionable Sales" value={money(statement.netSales)}/>
+        <PassItem label={`APMC Market Fee (${statement.marketFeeRate}%)`} value={money(statement.marketFee)}/><PassItem label={`Government Fee (${statement.governmentFeeRate}%)`} value={money(statement.governmentFee)}/><PassItem label="Total Amount Payable" value={money(statement.totalPayable)}/>
+        <PassItem label="Paid Amount" value={money(statement.paidAmount)}/><PassItem label="Outstanding Amount" value={money(statement.outstanding)}/><PassItem label="Status" value={statement.status}/>
       </div>
       <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><button className="button primary" onClick={() => setShowStatement(false)}>Close</button></div>
     </section></div>}
@@ -362,7 +366,7 @@ export function Payments() {
       <PanelTitle title="Commission Payment" note={`${statement.statementNumber} · Due ${statement.dueDate}`}/>
       <div className="ops-system" style={{ marginBottom: 0 }}>
         <span><strong>Statement Number</strong> {statement.statementNumber}</span>
-        <span><strong>Commission Amount</strong> {money(statement.commissionAmount)}</span>
+        <span><strong>Total Amount Payable</strong> {money(statement.totalPayable)}</span>
         <span><strong>Outstanding Amount</strong> {money(statement.outstanding)}</span>
         <span><strong>Payment Due Date</strong> {statement.dueDate}</span>
         <span><strong>Payment Method</strong> ICICI QR Payment</span>
