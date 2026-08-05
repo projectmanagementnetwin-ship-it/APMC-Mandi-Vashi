@@ -1,26 +1,210 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Download, FileText, History, LayoutDashboard, Printer, QrCode, ScanLine, Search, Truck, X } from 'lucide-react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
 
-const activeTransaction = { dmt: 'DMT-2026-00481', pass: 'GP-2026-0819', vehicle: 'MH 43 BK 7812', driver: 'Ramesh Patil · 98765 43210', trader: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', commodity: 'Cashew W320 · Black Pepper', bags: 68, weight: '1,700 kg', entryGate: 'GATE-02', entryDateTime: '05 Aug 2026, 09:42 AM', status: 'Vehicle Exited', documents: 'Purchase Bill PB/2026/4578.pdf' }
-const exitedRows = [{ ...activeTransaction, exitGate: 'GATE-04', exitDateTime: '05 Aug 2026, 04:18 PM', duration: '6h 36m', status: 'Closed' }, { dmt: 'DMT-2026-00480', pass: 'GP-2026-0818', vehicle: 'MH 04 AN 5521', trader: 'Vardhman Spices', entryGate: 'GATE-01', exitGate: 'GATE-04', entryDateTime: '05 Aug 2026, 09:28 AM', exitDateTime: '05 Aug 2026, 03:54 PM', duration: '6h 26m', status: 'Closed' }, { dmt: 'DMT-2026-00479', pass: 'GP-2026-0817', vehicle: 'MH 43 CR 8407', trader: 'Mahalaxmi Foods', entryGate: 'GATE-02', exitGate: 'GATE-03', entryDateTime: '05 Aug 2026, 09:04 AM', exitDateTime: '05 Aug 2026, 03:38 PM', duration: '6h 34m', status: 'Closed' }]
-export const exitOperationsNav = [{ label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard }, { label: 'Vehicle Exit', path: '/exit-gate/vehicle-exit', icon: Truck }, { label: 'Exit Logs', path: '/exit-gate/logs', icon: History }]
+export const exitOperationsNav = [
+  { label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard },
+  { label: 'Exit Register', path: '/exit-gate/exit-register', icon: ClipboardList },
+  { label: 'Exit Logs', path: '/exit-gate/logs', icon: History },
+]
+
+const traderNames = ['Shree Ganesh Dry Fruits', 'Vardhman Spices', 'Mahalaxmi Foods', 'Konkan Cashew House', 'Sindhu Spice Traders']
+const commodityTypes = ['Cashew W320', 'Black Pepper', 'Cardamom', 'Turmeric Fingers', 'Almonds Mamra', 'Raisins Green', 'Pistachios Roasted', 'Dry Ginger']
+const gates = ['GATE-03', 'GATE-04']
+const units = ['Boxes', 'Bags']
+
+let seq = 1046
+const seedRows = [
+  { id: 'ER-2026-1045', date: '05 Aug 2026', time: '04:18 PM', exitGate: 'GATE-04', operator: 'APMC User', vehicle: 'MH 43 BK 7812', trader: 'Shree Ganesh Dry Fruits', purchaser: 'Anand Wholesale Traders', purchaserMobile: '98765 22110', billNumber: 'BILL/2026/1187', billCount: 3, document: { name: 'Purchase Bill.pdf', status: 'Uploaded' }, commodity: 'Cashew W320', quantity: 48, unit: 'Boxes', destination: 'Pune, Maharashtra', remarks: 'Goods verified against bill copy.' },
+  { id: 'ER-2026-1044', date: '05 Aug 2026', time: '03:54 PM', exitGate: 'GATE-04', operator: 'APMC User', vehicle: 'MH 04 AN 5521', trader: 'Vardhman Spices', purchaser: 'Konkan Traders Pune', purchaserMobile: '98221 44567', billNumber: 'BILL/2026/1186', billCount: 2, document: { name: 'Bill Scan.jpg', status: 'Uploaded' }, commodity: 'Black Pepper', quantity: 34, unit: 'Bags', destination: 'Kolhapur, Maharashtra', remarks: '' },
+  { id: 'ER-2026-1043', date: '05 Aug 2026', time: '02:38 PM', exitGate: 'GATE-03', operator: 'S. Kadam', vehicle: 'MH 43 CR 8407', trader: 'Mahalaxmi Foods', purchaser: 'Rajesh Dry Fruit Traders', purchaserMobile: '', billNumber: 'BILL/2026/1185', billCount: 1, document: null, commodity: 'Almonds Mamra', quantity: 22, unit: 'Bags', destination: 'Nashik, Maharashtra', remarks: 'Awaiting duplicate bill copy.' },
+  { id: 'ER-2026-1042', date: '04 Aug 2026', time: '05:47 PM', exitGate: 'GATE-03', operator: 'S. Kadam', vehicle: 'MH 46 CL 2038', trader: 'Shree Ganesh Dry Fruits', purchaser: 'Global Spice Traders', purchaserMobile: '90210 33218', billNumber: 'BILL/2026/1180', billCount: 4, document: { name: 'Bill-1180.pdf', status: 'Uploaded' }, commodity: 'Turmeric Fingers', quantity: 61, unit: 'Bags', destination: 'Aurangabad, Maharashtra', remarks: '' },
+]
+
+let rows = seedRows
+const listeners = new Set()
+function notify() { listeners.forEach((fn) => fn()) }
+function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
+function getRows() { return rows }
+function addRow(row) { rows = [row, ...rows]; notify() }
+function useExitRows() { return useSyncExternalStore(subscribe, getRows) }
+function nextRegNo() { return `ER-2026-${seq++}` }
+function shiftOf(time) { const [hourPart] = time.split(':'); const hour = Number(hourPart); const hour24 = time.includes('PM') && hour !== 12 ? hour + 12 : hour; return hour24 < 14 ? 'Morning' : 'Evening' }
+
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
-const Status = ({ children = 'Closed' }) => <span className="status status-green">{children}</span>
-function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><p className="eyebrow">Exit Gate Operations · Gate 04</p><h1>{title}</h1><p>{description}</p></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><p className="eyebrow">Exit Gate Operations</p><h1>{title}</h1><p>{description}</p></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View logs</ButtonLink>}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article> }
-
-export function ExitDashboard() { const [filters, setFilters] = useState({ date: '2026-08-05', gate: 'All Gates', shift: 'All Shifts', status: 'All Statuses' }); const gateRows = filters.gate === 'All Gates' ? exitedRows : exitedRows.filter((row) => row.exitGate === filters.gate); const count = gateRows.length; const update = (key, value) => setFilters((current) => ({ ...current, [key]: value })); return <section><Head title="Exit Gate Dashboard" description="Operational overview across authorised exit gates"><ButtonLink primary to="/exit-gate/vehicle-exit"><Truck size={16}/> Process Vehicle Exit</ButtonLink></Head><div className="dashboard-filters"><label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label><label>Exit Gate<select value={filters.gate} onChange={(event) => update('gate', event.target.value)}><option>All Gates</option><option>GATE-04</option><option>GATE-03</option></select></label><label>Shift<select value={filters.shift} onChange={(event) => update('shift', event.target.value)}><option>All Shifts</option><option>Morning</option><option>Evening</option></select></label><label>Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option>All Statuses</option><option>Closed</option><option>Pending Verification</option></select></label></div><div className="ops-kpis exit-kpis expanded"><Kpi label="Vehicles Pending Exit" value={filters.gate === 'All Gates' ? '12' : '5'} note="Active market transactions"/><Kpi label="Vehicles Exited Today" value={String(74 + count)} note="Selected filters applied"/><Kpi label="Active Vehicles Inside Market" value={filters.shift === 'Evening' ? '08' : '12'} note="Across selected gates"/><Kpi label="Pending Verification" value={filters.status === 'Pending Verification' ? '04' : '06'} note="Checklist not completed"/><Kpi label="Current Shift Vehicles Processed" value={filters.shift === 'Morning' ? '31' : '43'} note="Operator shift count"/><Kpi label="Gate-wise Exit Count" value={filters.gate === 'All Gates' ? 'G4 38 · G3 36' : `${filters.gate} ${count + 35}`} note="Completed exits"/></div><div className="ops-grid"><article className="panel"><PanelTitle title="Recent exit transactions" note="Latest completed vehicle exits" link="/exit-gate/logs"/><ExitTable rows={gateRows} dashboard/></article><article className="panel"><PanelTitle title="Quick action" note="Fast exit processing"/><div className="quick-actions"><ButtonLink primary to="/exit-gate/vehicle-exit"><Search size={17}/> Search vehicle / DMT / pass</ButtonLink><ButtonLink to="/exit-gate/logs"><History size={17}/> Search exit logs</ButtonLink></div></article></div><div className="ops-grid"><article className="panel"><PanelTitle title="Operational alerts" note="Action required"/><div className="alert"><AlertTriangle size={19}/><span>Vehicle MH 46 CL 2038 has been inside market longer than configured hours.</span></div><div className="alert warning"><AlertTriangle size={19}/><span>4 active transactions are pending operator verification.</span></div><div className="alert warning"><AlertTriangle size={19}/><span>Duplicate exit attempt blocked for GP-2026-0794; QR verification failed.</span></div></article><article className="panel"><PanelTitle title="Current gate status" note="Multi-gate monitoring"/><div className="timeline"><div><i className="dot green"/><strong>Gate 04 · 38 exits completed</strong><span>2 vehicles pending verification</span></div><div><i className="dot blue"/><strong>Gate 03 · 36 exits completed</strong><span>3 vehicles pending exit</span></div></div></article></div></section> }
-
-export function VehicleExit() { const [query, setQuery] = useState(''); const [transaction, setTransaction] = useState(null); const [showSuccess, setShowSuccess] = useState(false); const [remarks, setRemarks] = useState(''); const [checks, setChecks] = useState({}); const required = ['vehicle', 'trader', 'commodity', 'bags', 'weight', 'pass', 'documents', 'allowed']; const allChecked = required.every((key) => checks[key]); const search = () => { if (query.trim()) { setTransaction(activeTransaction); setChecks({}) } }; const reset = () => { setShowSuccess(false); setTransaction(null); setQuery(''); setChecks({}); setRemarks('') }; return <section><Head title="Vehicle Exit" description="Verify the active market transaction before authorising vehicle exit."/><section className="exit-search panel"><label className="exit-search-box"><Search size={24}/><input autoFocus value={query} onChange={(event) => setQuery(event.target.value.toUpperCase())} onKeyDown={(event) => event.key === 'Enter' && search()} placeholder="e.g. MH 43 BK 7812 · GP-2026-0819 · DMT-2026-00481"/><button className="button primary" onClick={search}>Search</button></label><button className="button secondary qr-scan" onClick={() => { setQuery(activeTransaction.pass); setTransaction(activeTransaction); setChecks({}) }}><ScanLine size={18}/> Scan QR</button><small>Search by Vehicle Number, Gate Pass Number or DMT Number. QR Scan is simulated for the prototype.</small></section>{transaction && <section className="exit-workspace expanded-exit"><div className="exit-flow"><article className="panel verify-panel"><PanelTitle title="1. Transaction Verification" note="Existing entry information — read only"/><div className="verification-groups"><VerifyGroup title="Vehicle Information" items={[["Vehicle Number", transaction.vehicle], ["Vehicle Type", 'Goods Carrier / Truck'], ["Driver", 'Ramesh Patil'], ["Driver Mobile", '98765 43210']]}/><VerifyGroup title="Trader Information" items={[["Trader", transaction.trader], ["Shop", transaction.shop], ["License", 'APMC/DF/2018/214'], ["Category", 'Licensed Trader · Dry Fruits']]}/><VerifyGroup title="Commodity Information" items={[["Commodity", transaction.commodity], ["Bags", transaction.bags], ["Weight", transaction.weight], ["Estimated Value", '₹12,89,000']]}/><VerifyGroup title="Gate & Pass Information" items={[["Entry Gate", transaction.entryGate], ["Entry Date", '05 Aug 2026'], ["Entry Time", '09:42 AM'], ["Gate Pass", transaction.pass], ["QR Status", 'Verified']]}/><VerifyGroup title="Supporting Documents" items={[["Purchase Bill", transaction.documents], ["Uploaded Documents", '1 document available']]}/></div></article><article className="panel checklist-panel"><PanelTitle title="2. Mandatory Verification Checklist" note="All checks are required before Complete Exit is enabled."/><div className="checklist">{[['vehicle', 'Vehicle matches'], ['trader', 'Trader matches'], ['commodity', 'Commodity matches'], ['bags', 'Number of bags verified'], ['weight', 'Weight verified'], ['pass', 'Gate Pass verified'], ['documents', 'Supporting documents verified'], ['allowed', 'Vehicle allowed to exit']].map(([key, label]) => <label key={key}><input type="checkbox" checked={Boolean(checks[key])} onChange={() => setChecks((current) => ({ ...current, [key]: !current[key] }))}/><span>{label}</span></label>)}</div></article></div><aside className="entry-summary exit-summary"><p className="eyebrow">3. Exit information</p><div><span>Exit Gate</span><strong>GATE-04</strong></div><div><span>Exit Date</span><strong>05 Aug 2026</strong></div><div><span>Exit Time</span><strong>04:18 PM</strong></div><div><span>Operator</span><strong>APMC User</strong></div><label className="field"><span>Remarks (optional)</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add any exit observation"/></label><button className="button primary generate" disabled={!allChecked} onClick={() => setShowSuccess(true)}><CheckCircle2 size={18}/> Complete Exit</button><small className="check-hint">{allChecked ? 'All mandatory verifications completed.' : `${required.filter((key) => !checks[key]).length} verification checks remaining`}</small></aside></section>}{showSuccess && <ExitSuccess close={reset}/>}</section> }
-function Read({ label, value }) { return <div className="read-only"><span>{label}</span><strong>{value}</strong></div> }
-function VerifyGroup({ title, items }) { return <section className="verify-group"><h3>{title}</h3>{items.map(([label, value]) => <Read key={label} label={label} value={value}/>)}</section> }
-function ExitSuccess({ close }) { return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal exit-success"><button className="modal-close" onClick={close}><X size={19}/></button><div className="success-head"><CheckCircle2 size={42}/><div><p>EXIT TRANSACTION CLOSED</p><h2>Vehicle Successfully Exited</h2><span>Exit receipt generated; the Digital Market Transaction is closed.</span></div></div><div className="modal-pass-grid"><PassItem label="DMT Number" value={activeTransaction.dmt}/><PassItem label="Vehicle Number" value={activeTransaction.vehicle}/><PassItem label="Gate Pass" value={activeTransaction.pass}/><PassItem label="Entry Gate" value={activeTransaction.entryGate}/><PassItem label="Exit Gate" value="GATE-04"/><PassItem label="Entry Time" value={activeTransaction.entryDateTime}/><PassItem label="Exit Time" value="05 Aug 2026, 04:18 PM"/><PassItem label="Trader" value={activeTransaction.trader}/><PassItem label="Status" value="Closed"/></div><div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print Exit Receipt</button><button className="button secondary"><Download size={16}/> Download Receipt</button><ButtonLink to="/exit-gate/dashboard">Return to Dashboard</ButtonLink><button className="button primary" onClick={close}>Process Next Vehicle</button></div></section></div> }
+function Field({ label, value, type = 'text', onChange, error, placeholder }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
+function Select({ label, value, options, onChange }) { return <label className="field"><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
+function Detail({ title, items }) { return <article className="panel"><PanelTitle title={title}/><dl className="detail-list">{items.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl></article> }
 function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
 
-function ExitTable({ compact = false, rows }) { const list = rows || (compact ? exitedRows : exitedRows); const download = (row) => { const file = new Blob([`${row.dmt}\n${row.vehicle}\n${row.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.dmt}-exit-slip.txt`; link.click(); URL.revokeObjectURL(link.href) }; return <div className="table-wrap"><table className="data-table"><thead><tr><th>DMT Number</th><th>Vehicle Number</th><th>Trader</th><th>Entry Gate</th><th>Exit Gate</th><th>Entry Date & Time</th><th>Exit Date & Time</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead><tbody>{list.map((row) => <tr key={row.dmt}><td><Link className="table-link" to={`/exit-gate/logs/${row.dmt}`}>{row.dmt}</Link></td><td>{row.vehicle}</td><td>{row.trader}</td><td>{row.entryGate}</td><td>{row.exitGate}</td><td>{row.entryDateTime}</td><td>{row.exitDateTime}</td><td>{row.duration}</td><td><Status>{row.status}</Status></td><td className="table-actions"><Link to={`/exit-gate/logs/${row.dmt}`}>View</Link><button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div> }
-function ExitLogsLegacy() { const [search, setSearch] = useState(''); const [gate, setGate] = useState('All Gates'); const filtered = useMemo(() => exitedRows.filter((row) => `${row.dmt} ${row.vehicle} ${row.trader}`.toLowerCase().includes(search.toLowerCase()) && (gate === 'All Gates' || row.exitGate === gate)), [search, gate]); return <section><Head title="Exit Logs" description="Read-only record of all completed vehicle exits."><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/vehicle-exit">Process Vehicle Exit</ButtonLink></Head><article className="panel"><div className="filters"><label className="filter-search"><Search size={17}/><input placeholder="Search DMT, vehicle or trader" value={search} onChange={(event) => setSearch(event.target.value)}/></label><label>Date<input type="date" defaultValue="2026-08-05"/></label><label>Gate<select value={gate} onChange={(event) => setGate(event.target.value)}><option>All Gates</option><option>GATE-04</option><option>GATE-03</option></select></label><label>Status<select><option>Closed</option></select></label><button className="button secondary" onClick={() => { setSearch(''); setGate('All Gates') }}>Clear filters</button></div><ExitTable rows={filtered}/><div className="pagination"><span>Showing {filtered.length} of {exitedRows.length} exits</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div></article></section> }
-export function ExitLogs() { const [filters, setFilters] = useState({ vehicle: '', dmt: '', pass: '', trader: '', gate: 'All Gates', status: 'Closed' }); const change = (key, value) => setFilters((current) => ({ ...current, [key]: value })); const filtered = useMemo(() => exitedRows.filter((row) => row.vehicle.includes(filters.vehicle) && row.dmt.includes(filters.dmt) && row.pass.includes(filters.pass) && row.trader.toLowerCase().includes(filters.trader.toLowerCase()) && (filters.gate === 'All Gates' || row.exitGate === filters.gate) && row.status === filters.status), [filters]); return <section><Head title="Exit Logs" description="Read-only record of all completed vehicle exits."><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/vehicle-exit">Process Vehicle Exit</ButtonLink></Head><article className="panel"><div className="filters extended-filters"><label>Date From<input type="date" defaultValue="2026-08-05"/></label><label>Date To<input type="date" defaultValue="2026-08-05"/></label><label>Vehicle<input value={filters.vehicle} onChange={(event) => change('vehicle', event.target.value.toUpperCase())} placeholder="Vehicle Number"/></label><label>DMT<input value={filters.dmt} onChange={(event) => change('dmt', event.target.value.toUpperCase())} placeholder="DMT Number"/></label><label>Gate Pass<input value={filters.pass} onChange={(event) => change('pass', event.target.value.toUpperCase())} placeholder="Gate Pass Number"/></label><label>Trader<input value={filters.trader} onChange={(event) => change('trader', event.target.value)} placeholder="Trader"/></label><label>Exit Gate<select value={filters.gate} onChange={(event) => change('gate', event.target.value)}><option>All Gates</option><option>GATE-04</option><option>GATE-03</option></select></label><label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>Closed</option></select></label><button className="button secondary" onClick={() => setFilters({ vehicle: '', dmt: '', pass: '', trader: '', gate: 'All Gates', status: 'Closed' })}>Clear filters</button></div><ExitTable rows={filtered}/><div className="pagination"><span>Showing {filtered.length} of {exitedRows.length} exits</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div></article></section> }
-export function ExitLogDetail() { return <section><Head title="Exit Transaction Details" description="Read-only audit record of a closed market transaction."><ButtonLink to="/exit-gate/logs">Back to Exit Logs</ButtonLink></Head><article className="transaction-hero"><div><p>Closed Digital Market Transaction</p><h2>{activeTransaction.dmt}</h2><span>Gate Pass {activeTransaction.pass} · Audit history retained</span></div><Status/></article><div className="details-grid"><Detail title="Vehicle Information" items={[["Vehicle", activeTransaction.vehicle], ["Driver", activeTransaction.driver], ["Number of Bags", '68'], ["Total Weight", activeTransaction.weight]]}/><Detail title="Trader Information" items={[["Trader", activeTransaction.trader], ["Shop", activeTransaction.shop], ["Commodity Summary", activeTransaction.commodity]]}/><Detail title="Entry Information" items={[["Entry Gate", activeTransaction.entryGate], ["Entry Date & Time", activeTransaction.entryDateTime], ["Gate Pass", activeTransaction.pass]]}/><Detail title="Exit Information" items={[["Exit Gate", 'GATE-04'], ["Exit Date & Time", '05 Aug 2026, 04:18 PM'], ["Operator", 'APMC User'], ["Duration", '6h 36m']]}/><article className="panel"><PanelTitle title="Documents & Gate Pass" note="Read-only DMT attachments"/><div className="document-row"><FileText size={22}/><span><strong>{activeTransaction.documents}</strong><small>Gate Pass {activeTransaction.pass} linked to DMT</small></span><button className="link-button">View</button></div></article><article className="panel"><PanelTitle title="Audit Trail" note="System-recorded lifecycle"/><div className="timeline"><div><i className="dot green"/><strong>Vehicle Exit completed · GATE-04</strong><span>04:18 PM · APMC User</span></div><div><i className="dot blue"/><strong>Vehicle entered market · GATE-02</strong><span>09:42 AM · DMT created</span></div></div></article></div></section> }
-function Detail({ title, items }) { return <article className="panel"><PanelTitle title={title}/><dl className="detail-list">{items.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl></article> }
+function ExitTable({ rows: list }) { return <div className="table-wrap"><table className="data-table"><thead><tr><th>Sr No</th><th>Vehicle Number</th><th>Trader / Shopkeeper</th><th>Purchaser</th><th>Commodity</th><th>Quantity</th><th>Destination</th><th>Exit Gate</th><th>Exit Time</th></tr></thead><tbody>{list.map((row, index) => <tr key={row.id}><td>{index + 1}</td><td>{row.vehicle}</td><td>{row.trader}</td><td>{row.purchaser}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{row.destination}</td><td>{row.exitGate}</td><td>{row.time}</td></tr>)}</tbody></table></div> }
+
+export function ExitDashboard() {
+  const rows = useExitRows()
+  const [filters, setFilters] = useState({ date: '2026-08-05', gate: 'All Gates', shift: 'All Shifts' })
+  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const filtered = useMemo(() => rows.filter((row) => (filters.gate === 'All Gates' || row.exitGate === filters.gate) && (filters.shift === 'All Shifts' || shiftOf(row.time) === filters.shift)), [rows, filters])
+  const totalQuantity = filtered.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
+  const operators = new Set(filtered.map((row) => row.operator)).size
+  const currentShift = filters.shift === 'All Shifts' ? shiftOf(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })) : filters.shift
+  const currentShiftEntries = filtered.filter((row) => shiftOf(row.time) === currentShift).length
+  const byGate = gates.map((gate) => `${gate.replace('GATE-', 'G')} ${filtered.filter((row) => row.exitGate === gate).length}`).join(' · ')
+  return <section>
+    <Head title="Exit Gate Dashboard" description="Digital exit register overview across authorised exit gates"><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
+    <div className="dashboard-filters">
+      <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
+      <label>Exit Gate<select value={filters.gate} onChange={(event) => update('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
+      <label>Shift<select value={filters.shift} onChange={(event) => update('shift', event.target.value)}><option>All Shifts</option><option>Morning</option><option>Evening</option></select></label>
+    </div>
+    <div className="ops-kpis exit-kpis expanded">
+      <Kpi label="Total Exit Entries Today" value={String(filtered.length).padStart(2, '0')} note="Register entries recorded"/>
+      <Kpi label="Total Quantity Moved" value={`${totalQuantity.toLocaleString('en-IN')} Boxes/Bags`} note="Across filtered entries" tone="amber"/>
+      <Kpi label="Active Exit Operators" value={String(operators).padStart(2, '0')} note="Logged in for selected filters" tone="gold"/>
+      <Kpi label="Current Shift Entries" value={String(currentShiftEntries).padStart(2, '0')} note={`${currentShift} shift`}/>
+      <Kpi label="Exit Entries by Gate" value={byGate || '—'} note="Gate-wise split"/>
+    </div>
+    <div className="ops-grid">
+      <article className="panel"><PanelTitle title="Recent exit register entries" note="Latest digital register entries" link="/exit-gate/logs"/><ExitTable rows={filtered.slice(0, 6)}/></article>
+      <article className="panel"><PanelTitle title="Quick action" note="Fast register entry"/><div className="quick-actions"><ButtonLink primary to="/exit-gate/exit-register"><ClipboardList size={17}/> New exit register entry</ButtonLink><ButtonLink to="/exit-gate/logs"><History size={17}/> View exit logs</ButtonLink></div></article>
+    </div>
+  </section>
+}
+
+const emptyForm = () => ({ vehicle: '', trader: '', purchaser: '', purchaserMobile: '', billNumber: '', billCount: '', commodity: commodityTypes[0], quantity: '', unit: 'Boxes', destination: '', remarks: '' })
+const makeMeta = () => { const now = new Date(); return { id: nextRegNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), exitGate: 'GATE-04', operator: 'APMC User' } }
+
+function TraderDropdown({ value, onChange, error }) {
+  const [query, setQuery] = useState(value || '')
+  const [open, setOpen] = useState(false)
+  const options = traderNames.filter((name) => name.toLowerCase().includes(query.toLowerCase()))
+  const choose = (name) => { onChange(name); setQuery(name); setOpen(false) }
+  return <div className="autocomplete">
+    <label className="field"><span>Trader / Shopkeeper Name *</span>
+      <input value={query} autoComplete="off" placeholder="Search trader / shopkeeper" onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); onChange(''); setOpen(true) }} onKeyDown={(event) => { if (event.key === 'Enter' && options[0]) { event.preventDefault(); choose(options[0]) } }}/>
+      {error && <small className="field-error">{error}</small>}
+    </label>
+    {open && <div className="suggestions">{options.map((name) => <button type="button" key={name} onMouseDown={() => choose(name)}><strong>{name}</strong></button>)}{!options.length && <span>No registered trader found</span>}</div>}
+  </div>
+}
+
+function BillDocument({ document, setDocument }) {
+  const add = (name) => setDocument({ name, status: 'Uploaded' })
+  const preview = () => { const blob = new Blob([`Preview of ${document.name}`], { type: 'text/plain' }); window.open(URL.createObjectURL(blob), '_blank') }
+  return <div><h2>Supporting Documents</h2>
+    {document ? <div className="document-row document-active"><FileText size={22}/><span><strong>{document.name}</strong><small>{document.status} · JPG / PNG / PDF</small></span><button className="icon-text" type="button" onClick={preview}><Eye size={15}/> Preview</button><button className="icon-text danger" type="button" onClick={() => setDocument(null)}><Trash2 size={15}/> Delete</button></div>
+    : <div className="document-actions"><button className="button secondary" type="button" onClick={() => add('Exit Bill.pdf')}><Upload size={16}/> Upload Bill</button><button className="button secondary" type="button" onClick={() => add('Bill Camera Capture.jpg')}><Camera size={16}/> Capture Bill Using Camera</button><span>Accepted formats: JPG, PNG, PDF</span></div>}
+  </div>
+}
+
+export function ExitRegister() {
+  const navigate = useNavigate()
+  const [regMeta, setRegMeta] = useState(makeMeta)
+  const [form, setForm] = useState(emptyForm())
+  const [document, setDocument] = useState(null)
+  const [errors, setErrors] = useState({})
+  const [savedEntry, setSavedEntry] = useState(null)
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const validate = () => {
+    const next = {}
+    if (!/^[A-Z]{2}\s?\d{2}\s?[A-Z]{1,3}\s?\d{4}$/i.test(form.vehicle.trim())) next.vehicle = 'Enter a valid vehicle number, e.g. MH 43 BK 7812.'
+    if (!form.trader) next.trader = 'Select a trader / shopkeeper.'
+    if (!form.purchaser.trim()) next.purchaser = 'Enter purchaser name.'
+    if (!form.billNumber.trim()) next.billNumber = 'Enter bill number.'
+    if (!form.billCount || Number(form.billCount) < 1) next.billCount = 'Enter bill count.'
+    if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
+    if (!form.destination.trim()) next.destination = 'Enter destination.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const entry = { ...regMeta, vehicle: form.vehicle.toUpperCase(), trader: form.trader, purchaser: form.purchaser.trim(), purchaserMobile: form.purchaserMobile.trim(), billNumber: form.billNumber.trim(), billCount: Number(form.billCount), document, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, destination: form.destination.trim(), remarks: form.remarks.trim() }
+    addRow(entry)
+    setSavedEntry(entry)
+    setForm(emptyForm()); setDocument(null); setErrors({}); setRegMeta(makeMeta())
+  }
+  const reset = () => { setForm(emptyForm()); setDocument(null); setErrors({}) }
+  return <section>
+    <Head title="Exit Register" description="Direct entry · digital version of the physical exit register"/>
+    <div className="ops-system"><span><strong>Register No:</strong> {regMeta.id}</span><span><strong>Date:</strong> {regMeta.date}</span><span><strong>Time:</strong> {regMeta.time}</span><span><strong>Exit Gate:</strong> {regMeta.exitGate}</span><span><strong>Operator:</strong> {regMeta.operator}</span><em>Auto-assigned</em></div>
+    <div className="new-entry-layout">
+      <div className="entry-workspace">
+        <section className="ops-section"><h2>1. Vehicle Details</h2><div className="ops-fields"><Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/></div></section>
+        <section className="ops-section"><h2>2. Trader Details</h2><TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/></section>
+        <section className="ops-section"><h2>3. Purchaser Details</h2><div className="ops-fields"><Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/><Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/></div></section>
+        <section className="ops-section"><h2>4. Bill Details</h2><div className="ops-fields"><Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="BILL/2026/1188"/><Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/></div></section>
+        <section className="ops-section">{<BillDocument document={document} setDocument={setDocument}/>}</section>
+        <section className="ops-section"><h2>5. Commodity Details</h2><div className="ops-fields"><Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/><Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/><Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/></div></section>
+        <section className="ops-section"><h2>6. Destination</h2><div className="ops-fields"><Field label="Destination / Location *" value={form.destination} onChange={(value) => update({ destination: value })} error={errors.destination} placeholder="Pune, Maharashtra"/></div></section>
+        <section className="ops-section"><label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label></section>
+      </div>
+      <aside className="entry-summary compact-summary">
+        <p className="eyebrow">Register entry</p>
+        <div><span>Register No.</span><strong>{regMeta.id}</strong></div>
+        <div><span>Vehicle</span><strong>{form.vehicle || '—'}</strong></div>
+        <div><span>Commodity</span><strong>{form.commodity}</strong></div>
+        <div><span>Quantity</span><strong>{form.quantity ? `${form.quantity} ${form.unit}` : '—'}</strong></div>
+        <button className="button primary generate" type="button" onClick={save}><CheckCircle2 size={18}/> Save Exit Register</button>
+        <button className="button secondary full-button" type="button" onClick={reset}>Reset</button>
+        <button className="button secondary full-button" type="button" onClick={() => navigate('/exit-gate/dashboard')}>Cancel</button>
+      </aside>
+    </div>
+    {savedEntry && <ExitRegisterSuccess entry={savedEntry} close={() => setSavedEntry(null)}/>}
+  </section>
+}
+
+function ExitRegisterSuccess({ entry, close }) {
+  return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal exit-success"><button className="modal-close" onClick={close}><X size={19}/></button>
+    <div className="success-head"><CheckCircle2 size={42}/><div><p>EXIT REGISTER SAVED</p><h2>Entry Recorded Successfully</h2><span>The exit register, dashboard and exit logs have been updated.</span></div></div>
+    <div className="modal-pass-grid"><PassItem label="Register No." value={entry.id}/><PassItem label="Vehicle Number" value={entry.vehicle}/><PassItem label="Trader" value={entry.trader}/><PassItem label="Commodity" value={entry.commodity}/><PassItem label="Quantity" value={`${entry.quantity} ${entry.unit}`}/><PassItem label="Exit Gate" value={entry.exitGate}/><PassItem label="Date & Time" value={`${entry.date}, ${entry.time}`}/><PassItem label="Destination" value={entry.destination}/></div>
+    <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><ButtonLink to="/exit-gate/logs">View Exit Logs</ButtonLink><button className="button primary" onClick={close}>New Register Entry</button></div>
+  </section></div>
+}
+
+export function ExitLogs() {
+  const rows = useExitRows()
+  const [filters, setFilters] = useState({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
+  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const filtered = useMemo(() => rows.filter((row) =>
+    (!filters.date || row.date === filters.date) &&
+    (filters.gate === 'All Gates' || row.exitGate === filters.gate) &&
+    (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) &&
+    row.trader.toLowerCase().includes(filters.trader.toLowerCase()) &&
+    row.vehicle.includes(filters.vehicle)
+  ), [rows, filters])
+  const exportRow = (row) => { const file = new Blob([`${row.id}\n${row.vehicle}\n${row.trader}\n${row.commodity} ${row.quantity} ${row.unit}\n${row.destination}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}-exit-register.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const clear = () => setFilters({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
+  return <section>
+    <Head title="Exit Logs" description="Digital version of the physical exit register."><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
+    <article className="panel">
+      <div className="filters extended-filters">
+        <label>Date<input type="date" onChange={(event) => change('date', event.target.value ? new Date(event.target.value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '')}/></label>
+        <label>Exit Gate<select value={filters.gate} onChange={(event) => change('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
+        <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
+        <label>Trader<input value={filters.trader} onChange={(event) => change('trader', event.target.value)} placeholder="Trader / shopkeeper"/></label>
+        <label>Vehicle Number<input value={filters.vehicle} onChange={(event) => change('vehicle', event.target.value.toUpperCase())} placeholder="Vehicle number"/></label>
+        <button className="button secondary" onClick={clear}>Clear filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Sr No</th><th>Date</th><th>Time</th><th>Vehicle Number</th><th>Trader / Shopkeeper</th><th>Purchaser</th><th>Bill Number</th><th>Bill Count</th><th>Commodity</th><th>Quantity</th><th>Destination</th><th>Exit Gate</th><th>Operator</th><th>Actions</th></tr></thead><tbody>{filtered.map((row, index) => <tr key={row.id}><td>{index + 1}</td><td>{row.date}</td><td>{row.time}</td><td>{row.vehicle}</td><td>{row.trader}</td><td>{row.purchaser}</td><td>{row.billNumber}</td><td>{row.billCount}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{row.destination}</td><td>{row.exitGate}</td><td>{row.operator}</td><td className="table-actions"><Link to={`/exit-gate/logs/${row.id}`}>View</Link><button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Export" onClick={() => exportRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {rows.length} exit register entries</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
+    </article>
+  </section>
+}
+
+export function ExitLogDetail() {
+  const { entryId } = useParams()
+  const rows = useExitRows()
+  const entry = rows.find((row) => row.id === entryId) || rows[0]
+  return <section>
+    <Head title="Exit Register Entry" description="Read-only record from the digital exit register."><ButtonLink to="/exit-gate/logs">Back to Exit Logs</ButtonLink></Head>
+    <article className="transaction-hero"><div><p>Exit Register Entry</p><h2>{entry.id}</h2><span>{entry.exitGate} · {entry.date}, {entry.time}</span></div></article>
+    <div className="details-grid">
+      <Detail title="Vehicle & Trader" items={[["Vehicle Number", entry.vehicle], ["Trader / Shopkeeper", entry.trader], ["Exit Gate", entry.exitGate], ["Operator", entry.operator]]}/>
+      <Detail title="Purchaser & Bill" items={[["Purchaser", entry.purchaser], ["Purchaser Mobile", entry.purchaserMobile || '—'], ["Bill Number", entry.billNumber], ["Bill Count", entry.billCount]]}/>
+      <Detail title="Commodity & Destination" items={[["Commodity", entry.commodity], ["Quantity", `${entry.quantity} ${entry.unit}`], ["Destination", entry.destination], ["Remarks", entry.remarks || '—']]}/>
+      <article className="panel"><PanelTitle title="Supporting Document" note="Attached bill copy"/>{entry.document ? <div className="document-row"><FileText size={22}/><span><strong>{entry.document.name}</strong><small>{entry.document.status}</small></span></div> : <p className="muted">No supporting document attached.</p>}</article>
+    </div>
+  </section>
+}

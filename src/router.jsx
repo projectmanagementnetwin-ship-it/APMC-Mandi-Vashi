@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { roles } from './roles'
 import { useApp } from './state'
 import { EntryLogs, entryOperationsNav, LogDetail, NewEntry, OperationsDashboard } from './entryGateOperations'
-import { ExitDashboard, ExitLogDetail, ExitLogs, exitOperationsNav, VehicleExit } from './exitGateOperations'
+import { ExitDashboard, ExitLogDetail, ExitLogs, exitOperationsNav, ExitRegister } from './exitGateOperations'
 
 function RequireAuth() { const { session } = useApp(); const location = useLocation(); return session ? <Outlet /> : <Navigate to="/login" replace state={{ from: location }} /> }
 function RequireRole({ roleId }) { const { session, role } = useApp(); return session?.roleId === roleId ? <Outlet /> : <Navigate to={role?.dashboard || '/login'} replace /> }
@@ -30,7 +30,7 @@ const entryGateChildren = [
   { path: 'dashboard', element: <OperationsDashboard /> }, { path: 'new-entry', element: <NewEntry /> }, { path: 'logs', element: <EntryLogs /> }, { path: 'logs/:dmtId', element: <LogDetail /> },
 ]
 const exitGateChildren = [
-  { path: 'dashboard', element: <ExitDashboard /> }, { path: 'vehicle-exit', element: <VehicleExit /> }, { path: 'logs', element: <ExitLogs /> }, { path: 'logs/:dmtId', element: <ExitLogDetail /> },
+  { path: 'dashboard', element: <ExitDashboard /> }, { path: 'exit-register', element: <ExitRegister /> }, { path: 'logs', element: <ExitLogs /> }, { path: 'logs/:entryId', element: <ExitLogDetail /> },
 ]
 const children = roles.map((role) => ({ path: role.id, element: <RequireRole roleId={role.id} />, children: role.id === 'entry-gate' ? entryGateChildren : role.id === 'exit-gate' ? exitGateChildren : [{ path: 'dashboard', element: <Dashboard role={role} /> }] }))
 export const router = createBrowserRouter([{ path: '/', element: <Navigate to="/login" replace /> }, { path: '/login', element: <Login /> }, { path: '/loading', element: <div className="utility"><p className="eyebrow">Loading</p><h1>Preparing your workspace</h1></div> }, { path: '/empty', element: <Utility type="empty" /> }, { element: <RequireAuth />, children: [{ element: <Shell />, children }] }, { path: '*', element: <Utility type="404" /> }])
