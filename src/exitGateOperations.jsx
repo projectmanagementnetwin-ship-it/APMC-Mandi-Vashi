@@ -32,7 +32,7 @@ function nextRegNo() { return `ER-2026-${seq++}` }
 function shiftOf(time) { const [hourPart] = time.split(':'); const hour = Number(hourPart); const hour24 = time.includes('PM') && hour !== 12 ? hour + 12 : hour; return hour24 < 14 ? 'Morning' : 'Evening' }
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
-function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><p className="eyebrow">Exit Gate Operations</p><h1>{title}</h1><p>{description}</p></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View logs</ButtonLink>}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article> }
 function Field({ label, value, type = 'text', onChange, error, placeholder }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
@@ -48,10 +48,6 @@ export function ExitDashboard() {
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = useMemo(() => rows.filter((row) => (filters.gate === 'All Gates' || row.exitGate === filters.gate) && (filters.shift === 'All Shifts' || shiftOf(row.time) === filters.shift)), [rows, filters])
   const totalQuantity = filtered.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
-  const operators = new Set(filtered.map((row) => row.operator)).size
-  const currentShift = filters.shift === 'All Shifts' ? shiftOf(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })) : filters.shift
-  const currentShiftEntries = filtered.filter((row) => shiftOf(row.time) === currentShift).length
-  const byGate = gates.map((gate) => `${gate.replace('GATE-', 'G')} ${filtered.filter((row) => row.exitGate === gate).length}`).join(' · ')
   return <section>
     <Head title="Exit Gate Dashboard" description="Digital exit register overview across authorised exit gates"><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
     <div className="dashboard-filters">
@@ -59,12 +55,9 @@ export function ExitDashboard() {
       <label>Exit Gate<select value={filters.gate} onChange={(event) => update('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
       <label>Shift<select value={filters.shift} onChange={(event) => update('shift', event.target.value)}><option>All Shifts</option><option>Morning</option><option>Evening</option></select></label>
     </div>
-    <div className="ops-kpis exit-kpis expanded">
-      <Kpi label="Total Exit Entries Today" value={String(filtered.length).padStart(2, '0')} note="Register entries recorded"/>
-      <Kpi label="Total Quantity Moved" value={`${totalQuantity.toLocaleString('en-IN')} Boxes/Bags`} note="Across filtered entries" tone="amber"/>
-      <Kpi label="Active Exit Operators" value={String(operators).padStart(2, '0')} note="Logged in for selected filters" tone="gold"/>
-      <Kpi label="Current Shift Entries" value={String(currentShiftEntries).padStart(2, '0')} note={`${currentShift} shift`}/>
-      <Kpi label="Exit Entries by Gate" value={byGate || '—'} note="Gate-wise split"/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 260px))' }}>
+      <Kpi label="Today's Exit Entries" value={String(filtered.length).padStart(2, '0')} note="Register entries for selected gate"/>
+      <Kpi label="Today's Quantity Moved" value={`${totalQuantity.toLocaleString('en-IN')} units`} note="Bags / Boxes for selected gate" tone="amber"/>
     </div>
     <div className="ops-grid">
       <article className="panel"><PanelTitle title="Recent exit register entries" note="Latest digital register entries" link="/exit-gate/logs"/><ExitTable rows={filtered.slice(0, 6)}/></article>
@@ -127,18 +120,18 @@ export function ExitRegister() {
   }
   const reset = () => { setForm(emptyForm()); setDocument(null); setErrors({}) }
   return <section>
-    <Head title="Exit Register" description="Direct entry · digital version of the physical exit register"/>
+    <Head title="Exit Register"/>
     <div className="ops-system"><span><strong>Register No:</strong> {regMeta.id}</span><span><strong>Date:</strong> {regMeta.date}</span><span><strong>Time:</strong> {regMeta.time}</span><span><strong>Exit Gate:</strong> {regMeta.exitGate}</span><span><strong>Operator:</strong> {regMeta.operator}</span><em>Auto-assigned</em></div>
     <div className="new-entry-layout">
       <div className="entry-workspace">
-        <section className="ops-section"><h2>1. Vehicle Details</h2><div className="ops-fields"><Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/></div></section>
-        <section className="ops-section"><h2>2. Trader Details</h2><TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/></section>
-        <section className="ops-section"><h2>3. Purchaser Details</h2><div className="ops-fields"><Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/><Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/></div></section>
-        <section className="ops-section"><h2>4. Bill Details</h2><div className="ops-fields"><Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="BILL/2026/1188"/><Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/></div></section>
+        <section className="ops-section"><h2>Vehicle Details</h2><div className="ops-fields"><Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/></div></section>
+        <section className="ops-section"><h2>Trader Details</h2><TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/></section>
+        <section className="ops-section"><h2>Purchaser Details</h2><div className="ops-fields"><Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/><Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/></div></section>
+        <section className="ops-section"><h2>Bill Details</h2><div className="ops-fields"><Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="BILL/2026/1188"/><Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/></div></section>
         <section className="ops-section">{<BillDocument document={document} setDocument={setDocument}/>}</section>
-        <section className="ops-section"><h2>5. Commodity Details</h2><div className="ops-fields"><Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/><Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/><Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/></div></section>
-        <section className="ops-section"><h2>6. Destination</h2><div className="ops-fields"><Field label="Destination / Location *" value={form.destination} onChange={(value) => update({ destination: value })} error={errors.destination} placeholder="Pune, Maharashtra"/></div></section>
-        <section className="ops-section"><label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label></section>
+        <section className="ops-section"><h2>Commodity Details</h2><div className="ops-fields"><Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/><Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/><Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/></div></section>
+        <section className="ops-section"><h2>Destination</h2><div className="ops-fields"><Field label="Destination / Location *" value={form.destination} onChange={(value) => update({ destination: value })} error={errors.destination} placeholder="Pune, Maharashtra"/></div></section>
+        <section className="ops-section"><h2>Remarks</h2><label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label></section>
       </div>
       <aside className="entry-summary compact-summary">
         <p className="eyebrow">Register entry</p>
@@ -177,7 +170,7 @@ export function ExitLogs() {
   const exportRow = (row) => { const file = new Blob([`${row.id}\n${row.vehicle}\n${row.trader}\n${row.commodity} ${row.quantity} ${row.unit}\n${row.destination}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}-exit-register.txt`; link.click(); URL.revokeObjectURL(link.href) }
   const clear = () => setFilters({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
   return <section>
-    <Head title="Exit Logs" description="Digital version of the physical exit register."><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
+    <Head title="Exit Logs"><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
     <article className="panel">
       <div className="filters extended-filters">
         <label>Date<input type="date" onChange={(event) => change('date', event.target.value ? new Date(event.target.value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '')}/></label>
