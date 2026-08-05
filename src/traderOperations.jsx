@@ -35,9 +35,9 @@ function nextDeclarationNo() { return `SD-2026-${seq++}` }
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
 function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View history</ButtonLink>}</div> }
-function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article> }
-function Field({ label, value, type = 'text', onChange, error, placeholder }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
-function Select({ label, value, options, onChange }) { return <label className="field"><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
+function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Field({ label, value, type = 'text', onChange, error, placeholder, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
+function Select({ label, value, options, onChange, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
 function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
 function Status({ children }) { return <span className={`status ${children === 'Submitted' || children === 'Paid' ? 'status-green' : 'status-blue'}`}>{children}</span> }
 
@@ -60,7 +60,7 @@ export function TraderDashboard() {
       <label>Commodity<select value={filters.commodity} onChange={(event) => update('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
       <label>Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option>All Statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
     </div>
-    <div className="ops-kpis">
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Today's Sales Value" value={money(todaySalesValue)} note="Declared sales for today"/>
       <Kpi label="Today's Quantity Sold" value={`${todayQuantity.toLocaleString('en-IN')} units`} note="Across today's declarations"/>
       <Kpi label="Pending Sales Declaration" value={String(pendingDeclarations).padStart(2, '0')} note="Draft declarations to submit"/>
@@ -73,7 +73,7 @@ export function TraderDashboard() {
   </section>
 }
 
-const emptyForm = () => ({ commodity: commodityTypes[0], quantity: '', unit: 'Kg', saleAmount: '', buyerName: '', buyerMobile: '', billNumber: '', remarks: '' })
+const emptyForm = () => ({ commodity: commodityTypes[0], quantity: '', unit: 'Kg', rate: '', buyerName: '', buyerMobile: '', billNumber: '', remarks: '' })
 const makeMeta = () => { const now = new Date(); return { id: nextDeclarationNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) } }
 
 function InvoiceDocument({ document, setDocument }) {
@@ -93,15 +93,16 @@ export function SalesDeclaration() {
   const [errors, setErrors] = useState({})
   const [savedEntry, setSavedEntry] = useState(null)
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const estimatedFee = Number(form.saleAmount || 0) * feeRate
+  const saleAmount = Number(form.quantity || 0) * Number(form.rate || 0)
+  const estimatedFee = saleAmount * feeRate
   const validate = () => {
     const next = {}
     if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
-    if (!form.saleAmount || Number(form.saleAmount) <= 0) next.saleAmount = 'Enter sale amount.'
+    if (!form.rate || Number(form.rate) <= 0) next.rate = 'Enter rate per unit.'
     return next
   }
   const persist = (status) => {
-    const entry = { ...meta, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, saleAmount: Number(form.saleAmount), buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), billNumber: form.billNumber.trim(), document, remarks: form.remarks.trim(), status, paymentStatus: 'Pending' }
+    const entry = { ...meta, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, rate: Number(form.rate), saleAmount, buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), billNumber: form.billNumber.trim(), document, remarks: form.remarks.trim(), status, paymentStatus: 'Pending' }
     addRow(entry)
     setSavedEntry(entry)
     setForm(emptyForm()); setDocument(null); setErrors({}); setMeta(makeMeta())
@@ -114,10 +115,11 @@ export function SalesDeclaration() {
     <div className="ops-system"><span><strong>Declaration No:</strong> {meta.id}</span><span><strong>Date:</strong> {meta.date}</span><span><strong>Time:</strong> {meta.time}</span><span><strong>Trader:</strong> {currentTrader.name}</span><span><strong>Shop:</strong> {currentTrader.shop}</span><span><strong>License:</strong> {currentTrader.license}</span><em>Auto-assigned</em></div>
     <section className="ops-section">
       <div className="form-grid">
-        <Select label="Commodity *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/>
-        <Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/>
+        <Select label="Commodity *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })} full/>
         <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="620"/>
-        <Field label="Sale Amount *" type="number" value={form.saleAmount} onChange={(value) => update({ saleAmount: value })} error={errors.saleAmount} placeholder="508400"/>
+        <Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/>
+        <Field label="Rate per Unit *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={errors.rate} placeholder="820" full/>
+        <label className="field read-field" style={{ gridColumn: '1 / -1' }}><span>Sale Amount (Auto Calculated)</span><output>{money(saleAmount)}</output></label>
         <Field label="Buyer Name (optional)" value={form.buyerName} onChange={(value) => update({ buyerName: value })} placeholder="Buyer / purchaser name"/>
         <Field label="Buyer Mobile (optional)" value={form.buyerMobile} onChange={(value) => update({ buyerMobile: value })} placeholder="98765 43210"/>
         <Field label="Invoice / Bill Number" value={form.billNumber} onChange={(value) => update({ billNumber: value })} placeholder="INV/2026/3301"/>
@@ -130,7 +132,7 @@ export function SalesDeclaration() {
       <div className="ops-system" style={{ marginBottom: 0 }}>
         <span><strong>Commodity</strong> {form.commodity}</span>
         <span><strong>Quantity</strong> {form.quantity ? `${form.quantity} ${form.unit}` : '—'}</span>
-        <span><strong>Sale Amount</strong> {form.saleAmount ? money(Number(form.saleAmount)) : '—'}</span>
+        <span><strong>Sale Amount</strong> {money(saleAmount)}</span>
         <span><strong>Estimated Market Fee</strong> {money(estimatedFee)}</span>
       </div>
     </section>
