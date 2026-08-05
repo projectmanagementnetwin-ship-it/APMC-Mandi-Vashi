@@ -10,7 +10,8 @@ export const exitOperationsNav = [
 
 const traderNames = ['Shree Ganesh Dry Fruits', 'Vardhman Spices', 'Mahalaxmi Foods', 'Konkan Cashew House', 'Sindhu Spice Traders']
 const commodityTypes = ['Cashew W320', 'Black Pepper', 'Cardamom', 'Turmeric Fingers', 'Almonds Mamra', 'Raisins Green', 'Pistachios Roasted', 'Dry Ginger']
-const gates = ['GATE-03', 'GATE-04']
+const gates = ['GATE-01', 'GATE-02', 'GATE-03', 'GATE-04']
+const assignedGate = 'GATE-04'
 const units = ['Boxes', 'Bags']
 
 let seq = 1046
@@ -49,15 +50,15 @@ export function ExitDashboard() {
   const filtered = useMemo(() => rows.filter((row) => (filters.gate === 'All Gates' || row.exitGate === filters.gate) && (filters.shift === 'All Shifts' || shiftOf(row.time) === filters.shift)), [rows, filters])
   const totalQuantity = filtered.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
   return <section>
-    <Head title="Exit Gate Dashboard" description="Digital exit register overview across authorised exit gates"><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
+    <Head title="Exit Gate Dashboard"><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
     <div className="dashboard-filters">
       <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
       <label>Exit Gate<select value={filters.gate} onChange={(event) => update('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
       <label>Shift<select value={filters.shift} onChange={(event) => update('shift', event.target.value)}><option>All Shifts</option><option>Morning</option><option>Evening</option></select></label>
     </div>
-    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 260px))' }}>
-      <Kpi label="Today's Exit Entries" value={String(filtered.length).padStart(2, '0')} note="Register entries for selected gate"/>
-      <Kpi label="Today's Quantity Moved" value={`${totalQuantity.toLocaleString('en-IN')} units`} note="Bags / Boxes for selected gate" tone="amber"/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+      <Kpi label="Today's Exit Register Entries" value={String(filtered.length).padStart(2, '0')} note="Exit register entries created today"/>
+      <Kpi label="Today's Quantity Moved" value={`${totalQuantity.toLocaleString('en-IN')} Bags/Boxes`} note="Total quantity moved today"/>
     </div>
     <div className="ops-grid">
       <article className="panel"><PanelTitle title="Recent exit register entries" note="Latest digital register entries" link="/exit-gate/logs"/><ExitTable rows={filtered.slice(0, 6)}/></article>
@@ -66,8 +67,8 @@ export function ExitDashboard() {
   </section>
 }
 
-const emptyForm = () => ({ vehicle: '', trader: '', purchaser: '', purchaserMobile: '', billNumber: '', billCount: '', commodity: commodityTypes[0], quantity: '', unit: 'Boxes', destination: '', remarks: '' })
-const makeMeta = () => { const now = new Date(); return { id: nextRegNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), exitGate: 'GATE-04', operator: 'APMC User' } }
+const emptyForm = () => ({ vehicle: '', exitGate: assignedGate, trader: '', purchaser: '', purchaserMobile: '', billNumber: '', billCount: '', commodity: commodityTypes[0], quantity: '', unit: 'Boxes', destination: '', remarks: '' })
+const makeMeta = () => { const now = new Date(); return { id: nextRegNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), operator: 'APMC User' } }
 
 function TraderDropdown({ value, onChange, error }) {
   const [query, setQuery] = useState(value || '')
@@ -113,7 +114,7 @@ export function ExitRegister() {
   }
   const save = () => {
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
-    const entry = { ...regMeta, vehicle: form.vehicle.toUpperCase(), trader: form.trader, purchaser: form.purchaser.trim(), purchaserMobile: form.purchaserMobile.trim(), billNumber: form.billNumber.trim(), billCount: Number(form.billCount), document, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, destination: form.destination.trim(), remarks: form.remarks.trim() }
+    const entry = { ...regMeta, exitGate: form.exitGate, vehicle: form.vehicle.toUpperCase(), trader: form.trader, purchaser: form.purchaser.trim(), purchaserMobile: form.purchaserMobile.trim(), billNumber: form.billNumber.trim(), billCount: Number(form.billCount), document, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, destination: form.destination.trim(), remarks: form.remarks.trim() }
     addRow(entry)
     setSavedEntry(entry)
     setForm(emptyForm()); setDocument(null); setErrors({}); setRegMeta(makeMeta())
@@ -121,28 +122,37 @@ export function ExitRegister() {
   const reset = () => { setForm(emptyForm()); setDocument(null); setErrors({}) }
   return <section>
     <Head title="Exit Register"/>
-    <div className="ops-system"><span><strong>Register No:</strong> {regMeta.id}</span><span><strong>Date:</strong> {regMeta.date}</span><span><strong>Time:</strong> {regMeta.time}</span><span><strong>Exit Gate:</strong> {regMeta.exitGate}</span><span><strong>Operator:</strong> {regMeta.operator}</span><em>Auto-assigned</em></div>
-    <div className="new-entry-layout">
-      <div className="entry-workspace">
-        <section className="ops-section"><h2>Vehicle Details</h2><div className="ops-fields"><Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/></div></section>
-        <section className="ops-section"><h2>Trader Details</h2><TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/></section>
-        <section className="ops-section"><h2>Purchaser Details</h2><div className="ops-fields"><Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/><Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/></div></section>
-        <section className="ops-section"><h2>Bill Details</h2><div className="ops-fields"><Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="BILL/2026/1188"/><Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/></div></section>
-        <section className="ops-section">{<BillDocument document={document} setDocument={setDocument}/>}</section>
-        <section className="ops-section"><h2>Commodity Details</h2><div className="ops-fields"><Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/><Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/><Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/></div></section>
-        <section className="ops-section"><h2>Destination</h2><div className="ops-fields"><Field label="Destination / Location *" value={form.destination} onChange={(value) => update({ destination: value })} error={errors.destination} placeholder="Pune, Maharashtra"/></div></section>
-        <section className="ops-section"><h2>Remarks</h2><label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label></section>
+    <div className="ops-system"><span><strong>Register No:</strong> {regMeta.id}</span><span><strong>Date:</strong> {regMeta.date}</span><span><strong>Time:</strong> {regMeta.time}</span><span><strong>Operator:</strong> {regMeta.operator}</span><em>Auto-assigned</em></div>
+    <section className="ops-section">
+      <div className="form-grid">
+        <Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/>
+        <Select label="Exit Gate *" value={form.exitGate} options={gates} onChange={(value) => update({ exitGate: value })}/>
+        <TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/>
+        <Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/>
+        <Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/>
+        <Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="BILL/2026/1188"/>
+        <Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/>
+        <Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/>
+        <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/>
+        <Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/>
+        <Field label="Destination / Location *" value={form.destination} onChange={(value) => update({ destination: value })} error={errors.destination} placeholder="Pune, Maharashtra"/>
+        <label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label>
       </div>
-      <aside className="entry-summary compact-summary">
-        <p className="eyebrow">Register entry</p>
-        <div><span>Register No.</span><strong>{regMeta.id}</strong></div>
-        <div><span>Vehicle</span><strong>{form.vehicle || '—'}</strong></div>
-        <div><span>Commodity</span><strong>{form.commodity}</strong></div>
-        <div><span>Quantity</span><strong>{form.quantity ? `${form.quantity} ${form.unit}` : '—'}</strong></div>
-        <button className="button primary generate" type="button" onClick={save}><CheckCircle2 size={18}/> Save Exit Register</button>
-        <button className="button secondary full-button" type="button" onClick={reset}>Reset</button>
-        <button className="button secondary full-button" type="button" onClick={() => navigate('/exit-gate/dashboard')}>Cancel</button>
-      </aside>
+    </section>
+    <section className="ops-section"><BillDocument document={document} setDocument={setDocument}/></section>
+    <section className="ops-section">
+      <p className="eyebrow">Register entry summary</p>
+      <div className="ops-system" style={{ marginBottom: 0 }}>
+        <span><strong>Register No.</strong> {regMeta.id}</span>
+        <span><strong>Vehicle</strong> {form.vehicle || '—'}</span>
+        <span><strong>Commodity</strong> {form.commodity}</span>
+        <span><strong>Quantity</strong> {form.quantity ? `${form.quantity} ${form.unit}` : '—'}</span>
+      </div>
+    </section>
+    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+      <button className="button primary" type="button" onClick={save}><CheckCircle2 size={18}/> Save Exit Register</button>
+      <button className="button secondary" type="button" onClick={reset}>Reset</button>
+      <button className="button secondary" type="button" onClick={() => navigate('/exit-gate/dashboard')}>Cancel</button>
     </div>
     {savedEntry && <ExitRegisterSuccess entry={savedEntry} close={() => setSavedEntry(null)}/>}
   </section>
