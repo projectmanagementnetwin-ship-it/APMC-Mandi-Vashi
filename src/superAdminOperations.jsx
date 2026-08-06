@@ -310,7 +310,7 @@ const systemHealth = { database: 'Healthy', server: 'Healthy', api: 'Degraded' }
 
 function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
-function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Status({ children }) {
   const tone = ['Active', 'Success', 'Healthy', 'Enabled', 'Published', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Locked', 'Degraded', 'Inactive', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
