@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
+import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -240,10 +240,20 @@ export function FeeLedger() {
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
   const downloadReceipt = (row) => { const receipt = receipts.find((item) => item.statementNumber === row.statementNumber); if (!receipt) return; const file = new Blob([`${receipt.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(receipt.amount)}\nMethod: ${receipt.method}\nDate: ${receipt.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const disabledStyle = { opacity: .35, cursor: 'not-allowed' }
   return <section>
     <Head title="Fee Ledger" description="Single source of truth for every trader's financial status."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Commissionable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setLedgerView(row.statementNumber)}>View Ledger</button><button className="link-button" onClick={() => setStatementView(row.statementNumber)}>View Statement</button><button title="Download Receipt" onClick={() => downloadReceipt(row)}><Download size={15}/></button>{(row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial') && <button className="link-button" onClick={() => navigate(`/accounts/manual-payment?trader=${encodeURIComponent(row.trader)}&statement=${encodeURIComponent(row.statementNumber)}`)}>Record Manual Payment</button>}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Commissionable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => {
+        const hasReceipt = receipts.some((item) => item.statementNumber === row.statementNumber)
+        const canRecordPayment = row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial'
+        return <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions">
+          <button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button>
+          <button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button>
+          <button title="Download Receipt" disabled={!hasReceipt} style={hasReceipt ? undefined : disabledStyle} onClick={() => hasReceipt && downloadReceipt(row)}><Download size={15}/></button>
+          <button title="Record Manual Payment" disabled={!canRecordPayment} style={canRecordPayment ? undefined : disabledStyle} onClick={() => canRecordPayment && navigate(`/accounts/manual-payment?trader=${encodeURIComponent(row.trader)}&statement=${encodeURIComponent(row.statementNumber)}`)}><Banknote size={15}/></button>
+        </td></tr>
+      })}</tbody></table></div>
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
@@ -255,11 +265,15 @@ export function ManualPaymentEntry() {
   const [searchParams] = useSearchParams()
   const ledger = useLedger()
   const payable = ledger.filter((row) => row.outstanding > 0)
+  const traderNames = useMemo(() => [...new Set(payable.map((row) => row.trader))], [payable])
   const queryStatement = searchParams.get('statement')
   const queryTrader = searchParams.get('trader')
-  const initialKey = useMemo(() => { const match = payable.find((row) => row.statementNumber === queryStatement || row.trader === queryTrader); return match ? match.statementNumber : payable[0]?.statementNumber || '' }, [])
-  const [selectedKey, setSelectedKey] = useState(initialKey)
+  const prefilled = Boolean(queryTrader && queryStatement && payable.some((row) => row.trader === queryTrader && row.statementNumber === queryStatement))
+  const [selectedTrader, setSelectedTrader] = useState(() => prefilled ? queryTrader : (traderNames[0] || ''))
+  const traderStatements = payable.filter((row) => row.trader === selectedTrader)
+  const [selectedKey, setSelectedKey] = useState(() => prefilled ? queryStatement : (traderStatements[0]?.statementNumber || ''))
   const selected = ledger.find((row) => row.statementNumber === selectedKey)
+  const changeTrader = (name) => { setSelectedTrader(name); const firstStatement = payable.find((row) => row.trader === name); setSelectedKey(firstStatement ? firstStatement.statementNumber : '') }
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState(paymentModes[0])
   const [bankName, setBankName] = useState('')
@@ -288,11 +302,15 @@ export function ManualPaymentEntry() {
     <Head title="Manual Payment Entry" description="Record exceptional payments received outside the ICICI QR payment flow (NEFT, RTGS, Cheque, Offline Bank Transfer)."/>
     <section className="ops-section">
       <div className="form-grid">
-        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Trader *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{payable.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.trader} · {row.statementNumber} · Outstanding {money(row.outstanding)}</option>)}</select>{errors.trader && <small className="field-error">{errors.trader}</small>}</label>
-        {selected ? <>
-          <Field label="Statement Number *" value={selected.statementNumber} readOnly/>
-          <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly/>
-        </> : <div style={{ gridColumn: '1 / -1' }}><p className="muted">No traders currently have an outstanding balance.</p></div>}
+        {payable.length === 0 && <div style={{ gridColumn: '1 / -1' }}><p className="muted">No traders currently have an outstanding balance.</p></div>}
+        {payable.length > 0 && (prefilled ? <>
+          <Field label="Trader" value={selected.trader} readOnly full/>
+          <Field label="Commission Statement" value={`${selected.statementNumber} · ${selected.month}`} readOnly full/>
+        </> : <>
+          <label className="field" style={{ gridColumn: '1 / -1' }}><span>Trader *</span><select value={selectedTrader} onChange={(event) => changeTrader(event.target.value)}>{traderNames.map((name) => <option key={name}>{name}</option>)}</select>{errors.trader && <small className="field-error">{errors.trader}</small>}</label>
+          <label className="field" style={{ gridColumn: '1 / -1' }}><span>Commission Statement *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{traderStatements.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.statementNumber} · {row.month} · Outstanding {money(row.outstanding)}</option>)}</select></label>
+        </>)}
+        {selected && <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly full/>}
         <Field label="Payment Amount *" type="number" value={amount} onChange={setAmount} error={errors.amount} placeholder="10400"/>
         <Select label="Payment Mode *" value={mode} options={paymentModes} onChange={setMode}/>
         <Field label="Bank Name *" value={bankName} onChange={setBankName} error={errors.bankName} placeholder="HDFC Bank"/>
@@ -321,7 +339,7 @@ export function ReconciliationDashboard() {
   return <section>
     <Head title="Reconciliation Dashboard" description="Financial comparison between commission generated and commission received."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Commission Generated</th><th>Commission Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button className="link-button" onClick={() => setLedgerView(row.statementNumber)}>View Ledger</button><button className="link-button" onClick={() => setStatementView(row.statementNumber)}>View Statement</button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Commission Generated</th><th>Commission Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
