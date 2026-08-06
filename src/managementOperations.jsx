@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
-import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, Users, X } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
+import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
+  { label: 'Trader Approval', path: '/management/trader-approval', icon: UserCheck },
   { label: 'Market Operations', path: '/management/market-operations', icon: Activity },
   { label: 'Trader Monitoring', path: '/management/trader-monitoring', icon: Users },
   { label: 'Inspection Monitoring', path: '/management/inspection-monitoring', icon: ClipboardCheck },
@@ -195,7 +197,7 @@ let notifications = [
   { id: 'MN-6', title: 'Manual Payment Recorded', message: 'NEFT payment of ₹10,400 recorded for Vardhman Spices.', date: '06 Aug 2026', time: '11:05 AM', read: true, category: 'Finance' },
   { id: 'MN-7', title: 'Report Generated', message: 'Monthly Closing Report for July 2026 was exported.', date: '01 Aug 2026', time: '10:00 AM', read: true, category: 'Reports' },
 ]
-const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports', 'Announcements']
+const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports', 'Announcements', 'Trader Onboarding']
 
 /* ---------------------------------------------------------------------- */
 /* Shared small helpers (per-file convention used throughout this portal) */
@@ -206,9 +208,9 @@ function PanelTitle({ title, note }) { return <div className="panel-title"><div>
 function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#8a5d10' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Status({ children }) {
-  const tone = ['Paid', 'Matched', 'Generated', 'Published', 'Completed', 'Submitted', 'Read', 'Low', 'Excellent'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
-    : ['Escalated', 'Short Payment', 'High'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
-    : ['Pending', 'Draft', 'Unread', 'Info'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
+  const tone = ['Paid', 'Matched', 'Generated', 'Published', 'Completed', 'Submitted', 'Read', 'Low', 'Excellent', 'Active', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
+    : ['Escalated', 'Short Payment', 'High', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
+    : ['Pending', 'Draft', 'Unread', 'Info', 'Pending Approval'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
     : { background: '#fff3d8', color: '#8a5d10' }
   return <span className="status" style={tone}>{children}</span>
 }
@@ -461,6 +463,83 @@ export function ManagementDashboard() {
       </div>)}</div>
     </article>
     {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
+  </section>
+}
+
+/* ---------------------------------------------------------------------- */
+/* 1B. Trader Approval                                                    */
+/* ---------------------------------------------------------------------- */
+
+export function TraderApproval() {
+  const traders = useTraders()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All Statuses')
+  const [details, setDetails] = useState(null)
+  const [actionRow, setActionRow] = useState(null)
+  const [remarks, setRemarks] = useState('')
+  const [message, setMessage] = useState('')
+  const pending = traders.filter((row) => row.status === 'Pending Approval')
+  const filtered = traders.filter((row) => `${row.name} ${row.license}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'All Statuses' || row.status === statusFilter))
+  const notify = (title, message) => { notifications = [{ id: `MN-${notifications.length + 1}`, title, message, date: todayLabel(), time: '12:00 PM', read: false, category: 'Trader Onboarding' }, ...notifications] }
+  const approve = (row) => {
+    setTraderStatus(row.id, 'Approved by Management')
+    notify('Trader Approved', `${row.name} has been approved. Super Admin can now activate login.`)
+    pushApprovalEvent(`${row.name} has been approved by Management. Activate login to complete onboarding.`)
+    setMessage(`${row.name} approved. Super Admin has been notified to activate login.`)
+  }
+  const openAction = (row, mode) => { setActionRow({ row, mode }); setRemarks('') }
+  const submitAction = () => {
+    const { row, mode } = actionRow
+    if (mode === 'reject') {
+      setTraderStatus(row.id, 'Rejected', { remarks: remarks.trim() })
+      notify('Trader Rejected', `${row.name}'s application has been rejected.${remarks.trim() ? ` Reason: ${remarks.trim()}` : ''}`)
+      pushApprovalEvent(`${row.name}'s trader application has been rejected by Management.`)
+      setMessage(`${row.name} rejected.`)
+    } else {
+      setTraderStatus(row.id, 'Changes Requested', { remarks: remarks.trim() })
+      notify('Changes Requested', `${row.name}'s application returned to Super Admin for changes.`)
+      pushApprovalEvent(`Management requested changes on ${row.name}'s application: ${remarks.trim() || 'see remarks'}.`)
+      setMessage(`Changes requested for ${row.name}. Returned to Super Admin.`)
+    }
+    setActionRow(null)
+  }
+  return <section>
+    <Head title="Trader Approval" description="Review trader applications created by Super Admin. Approved traders are handed back for login activation."/>
+    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Pending Approvals" value={String(pending.length).padStart(2, '0')} note="Awaiting your review" tone={pending.length > 0 ? 'amber' : 'teal'}/>
+      <Kpi label="Approved by Management" value={String(traders.filter((r) => r.status === 'Approved by Management').length).padStart(2, '0')} note="Awaiting login activation"/>
+      <Kpi label="Active Traders" value={String(traders.filter((r) => r.status === 'Active').length).padStart(2, '0')} note="Fully onboarded"/>
+      <Kpi label="Rejected / Changes Requested" value={String(traders.filter((r) => r.status === 'Rejected' || r.status === 'Changes Requested').length).padStart(2, '0')} note="Returned to Super Admin"/>
+    </div>
+    <article className="panel">
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search trader or license number" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Pending Approval</option><option>Approved by Management</option><option>Active</option><option>Changes Requested</option><option>Rejected</option></select></label>
+        <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader Name</th><th>License Number</th><th>Business Type</th><th>Application Date</th><th>Documents Submitted</th><th>Assigned Officer</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.license}</td><td>{row.businessType}</td><td>{row.applicationDate}</td><td>{row.documents.length}</td><td>{row.assignedOfficer}</td><td><Status>{row.status}</Status></td><td className="table-actions">
+        <button title="View Details" onClick={() => setDetails(row)}><Eye size={15}/></button>
+        {row.status === 'Pending Approval' && <>
+          <button title="Approve" onClick={() => approve(row)}>Approve</button>
+          <button title="Reject" onClick={() => openAction(row, 'reject')}>Reject</button>
+          <button title="Request Changes" onClick={() => openAction(row, 'changes')}>Request Changes</button>
+        </>}
+      </td></tr>)}</tbody></table></div>
+    </article>
+    {details && <ScrollModal eyebrow="APMC MANAGEMENT · TRADER APPLICATION" title={details.name} subtitle={`${details.license} · ${details.businessType}`} close={() => setDetails(null)}>
+      <div className="verification-groups">
+        <section className="verify-group"><h3>Business Information</h3><div className="read-only"><span>Business Name</span><strong>{details.business}</strong></div><div className="read-only"><span>Business Type</span><strong>{details.businessType}</strong></div><div className="read-only"><span>GSTIN</span><strong>{details.gstin}</strong></div><div className="read-only"><span>PAN</span><strong>{details.pan}</strong></div><div className="read-only"><span>Category</span><strong>{details.category}</strong></div></section>
+        <section className="verify-group"><h3>Shop Information</h3><div className="read-only"><span>Market</span><strong>{details.market}</strong></div><div className="read-only"><span>Shop Number</span><strong>{details.shop}</strong></div><div className="read-only"><span>Address</span><strong>{details.address}</strong></div></section>
+      </div>
+      <article className="panel"><PanelTitle title="Contact Details" note="Read-only"/><div className="read-only"><span>Mobile</span><strong>{details.mobile}</strong></div><div className="read-only"><span>Email</span><strong>{details.email || '—'}</strong></div></article>
+      <article className="panel"><PanelTitle title="Commodity Details" note="Commodities dealt in"/><div className="read-only"><span>Commodities</span><strong>{details.commodities}</strong></div></article>
+      <article className="panel"><PanelTitle title="Uploaded Documents" note="Submitted with application"/>{details.documents.length ? details.documents.map((doc) => <div className="document-row" key={doc}><span><strong>{doc}</strong></span></div>) : <p className="muted">No documents uploaded yet.</p>}</article>
+      {details.remarks && <div className="alert warning"><AlertTriangle size={17}/><span>{details.remarks}</span></div>}
+    </ScrollModal>}
+    {actionRow && <ScrollModal eyebrow="APMC MANAGEMENT · TRADER APPROVAL" title={actionRow.mode === 'reject' ? `Reject ${actionRow.row.name}?` : `Request Changes — ${actionRow.row.name}`} subtitle="This is logged and visible to Super Admin." close={() => setActionRow(null)} actions={<><button className="button secondary" onClick={() => setActionRow(null)}>Cancel</button><button className="button primary" onClick={submitAction}>{actionRow.mode === 'reject' ? 'Confirm Rejection' : 'Send Back for Changes'}</button></>}>
+      <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder={actionRow.mode === 'reject' ? 'Reason for rejection' : 'What needs to be corrected'}/></label>
+    </ScrollModal>}
   </section>
 }
 

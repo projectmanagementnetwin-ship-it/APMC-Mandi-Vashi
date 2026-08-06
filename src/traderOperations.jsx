@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, CheckCircle2, ClipboardList, Download, FileText, History, LayoutDashboard, Percent, Plus, Printer, QrCode, Search, X } from 'lucide-react'
 import { getActiveRate, todayDateKey } from './commodityRates'
+import { useActiveCommodityNames } from './masterCommodities'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -160,6 +161,7 @@ function InvoiceModal({ invoice, close, justGenerated = false }) {
 function BillsTable({ rows }) { return <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div> }
 
 export function TraderDashboard() {
+  const commodityTypes = useActiveCommodityNames()
   const invoices = useInvoices()
   const statements = useStatements()
   const [filters, setFilters] = useState({ date: '2026-08-05', commodity: 'All Commodities' })
@@ -200,6 +202,7 @@ const emptyInvoiceForm = () => ({ commodity: commodityTypes[0], quantity: '', un
 const makeInvoiceMeta = () => { const now = new Date(); return { id: nextInvoiceNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), monthKey: now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) } }
 
 export function Billing() {
+  const commodityTypes = useActiveCommodityNames()
   const navigate = useNavigate()
   const [meta, setMeta] = useState(makeInvoiceMeta)
   const [form, setForm] = useState(emptyInvoiceForm())
@@ -261,6 +264,7 @@ export function Billing() {
 }
 
 export function InvoiceHistory() {
+  const commodityTypes = useActiveCommodityNames()
   const invoices = useInvoices()
   const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities', invoiceNo: '', buyer: '', status: 'All Statuses' })
   const [viewing, setViewing] = useState(null)

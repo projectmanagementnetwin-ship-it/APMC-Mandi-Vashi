@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Activity, BarChart3, Bell, Boxes, Building2, CheckCircle2, CreditCard, Database, DoorOpen, Download, Eye, Globe2, KeyRound, Lock, Megaphone, MessageSquare, Package, Percent, Plug, Search, Settings, ShieldCheck, Tags, Truck, Unlock, UserCog, Users, Workflow, X } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Bell, Boxes, Building2, CheckCircle2, CreditCard, Database, DoorOpen, Download, Eye, FileText, Globe2, HardDrive, KeyRound, Lock, Megaphone, MessageSquare, Package, Percent, Plug, RefreshCcw, Search, Settings, ShieldCheck, Tags, Truck, Unlock, UserCog, Users, Workflow, X } from 'lucide-react'
+import { addCommodity, isDuplicateCommodityName, toggleCommodityStatus, updateCommodity, useMasterCommodities } from './masterCommodities'
+import { addTrader, nextTraderId, pushApprovalEvent, setTraderStatus, useApprovalEvents, useTraders } from './traderApprovals'
 
 export const superAdminOperationsNav = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: BarChart3 },
@@ -13,7 +15,7 @@ export const superAdminOperationsNav = [
   { label: 'Fee & Commission Configuration', path: '/super-admin/fee-configuration', icon: Percent },
   { label: 'User & Role Management', path: '/super-admin/users', icon: UserCog },
   { label: 'Workflow Configuration', path: '/super-admin/workflow-configuration', icon: Workflow },
-  { label: 'Notification & Template Management', path: '/super-admin/templates', icon: MessageSquare },
+  { label: 'Notification Logs', path: '/super-admin/notification-logs', icon: MessageSquare },
   { label: 'Language Management', path: '/super-admin/languages', icon: Globe2 },
   { label: 'Audit Center', path: '/super-admin/audit-center', icon: ShieldCheck },
   { label: 'System Reports', path: '/super-admin/reports', icon: BarChart3 },
@@ -48,21 +50,10 @@ function pushAudit(entry) { const stamp = nowStamp(); auditRows = [{ id: `AL-${a
 
 function makeMasterRow(fields) { const stamp = nowStamp(); return { id: `MD-${Math.random().toString(36).slice(2, 8)}`, status: 'Active', usedInTransactions: false, createdBy: currentAdmin.name, createdDate: stamp.date, ...fields } }
 
+const commodityCategoryOptions = ['Dry Fruits', 'Spices']
+const commodityUnitOptions = ['Kg', 'Bags', 'Boxes']
+
 const masterConfigs = {
-  commodity: {
-    title: 'Commodity Master', icon: Package, singular: 'Commodity',
-    fields: [{ key: 'name', label: 'Commodity Name' }, { key: 'category', label: 'Category', options: ['Dry Fruits', 'Spices'] }, { key: 'unit', label: 'Default Unit', options: ['Kg', 'Bags', 'Boxes'] }],
-    seed: [
-      makeMasterRow({ name: 'Cashew W320', category: 'Dry Fruits', unit: 'Kg', usedInTransactions: true }),
-      makeMasterRow({ name: 'Black Pepper', category: 'Spices', unit: 'Kg', usedInTransactions: true }),
-      makeMasterRow({ name: 'Cardamom', category: 'Spices', unit: 'Kg', usedInTransactions: true }),
-      makeMasterRow({ name: 'Turmeric Fingers', category: 'Spices', unit: 'Kg', usedInTransactions: true }),
-      makeMasterRow({ name: 'Almonds Mamra', category: 'Dry Fruits', unit: 'Bags', usedInTransactions: true }),
-      makeMasterRow({ name: 'Raisins Green', category: 'Dry Fruits', unit: 'Kg', usedInTransactions: true }),
-      makeMasterRow({ name: 'Pistachios Roasted', category: 'Dry Fruits', unit: 'Kg', usedInTransactions: false }),
-      makeMasterRow({ name: 'Dry Ginger', category: 'Spices', unit: 'Kg', usedInTransactions: true }),
-    ],
-  },
   market: {
     title: 'Market Master', icon: Building2, singular: 'Market',
     fields: [{ key: 'name', label: 'Market Name' }, { key: 'location', label: 'Location' }, { key: 'category', label: 'Category', options: ['Dry Fruits & Spices', 'Grains', 'Vegetables'] }],
@@ -79,14 +70,16 @@ const masterConfigs = {
     ],
   },
   vehicle: {
-    title: 'Vehicle Master', icon: Truck, singular: 'Vehicle',
-    fields: [{ key: 'number', label: 'Vehicle Number' }, { key: 'type', label: 'Vehicle Type', options: ['Goods Carrier / Truck', 'Mini Truck', 'Tempo'] }],
+    title: 'Vehicle Master', icon: Truck, singular: 'Vehicle Type',
+    fields: [{ key: 'type', label: 'Vehicle Type' }, { key: 'description', label: 'Description (Optional)' }],
     seed: [
-      makeMasterRow({ number: 'MH 43 BK 7812', type: 'Goods Carrier / Truck', usedInTransactions: true }),
-      makeMasterRow({ number: 'MH 04 AN 5521', type: 'Goods Carrier / Truck', usedInTransactions: true }),
-      makeMasterRow({ number: 'MH 43 CR 8407', type: 'Goods Carrier / Truck', usedInTransactions: true }),
-      makeMasterRow({ number: 'MH 46 CL 2038', type: 'Mini Truck', usedInTransactions: true }),
-      makeMasterRow({ number: 'MH 43 DD 1934', type: 'Tempo', usedInTransactions: false }),
+      makeMasterRow({ type: 'Goods Carrier', description: 'Standard multi-axle goods carrier / truck', usedInTransactions: true }),
+      makeMasterRow({ type: 'Mini Truck', description: 'Light commercial vehicle for smaller loads', usedInTransactions: true }),
+      makeMasterRow({ type: 'Tempo', description: 'Three-wheeler / small goods tempo', usedInTransactions: true }),
+      makeMasterRow({ type: 'Pickup', description: 'Open-body pickup vehicle', usedInTransactions: false }),
+      makeMasterRow({ type: 'Tractor', description: 'Tractor-trolley for bulk produce', usedInTransactions: false }),
+      makeMasterRow({ type: 'Container', description: 'Closed container truck', usedInTransactions: false }),
+      makeMasterRow({ type: 'Other', description: 'Any vehicle type not listed above', usedInTransactions: false }),
     ],
   },
   category: {
@@ -111,15 +104,6 @@ const masterConfigs = {
   },
 }
 
-let traders = [
-  { id: 'TR-1', license: 'APMC/DF/2018/214', name: 'Shree Ganesh Dry Fruits', business: 'Shree Ganesh Dry Fruits', gstin: '27AAECS1234F1Z5', pan: 'AAECS1234F', mobile: '98765 43210', email: 'ganesh.dryfruits@example.com', market: 'APMC Vashi Main Market', shop: 'Shop A-124', category: 'Licensed Trader · Dry Fruits', address: 'Gala 12, APMC Dry Fruit Market, Vashi', status: 'Active', documents: ['License.pdf', 'GST Certificate.pdf'], userLogin: 'ganesh.trader', lastLogin: '05 Aug 2026, 09:15 AM' },
-  { id: 'TR-2', license: 'APMC/SP/2020/088', name: 'Vardhman Spices', business: 'Vardhman Spices', gstin: '27AABCV5678G1Z2', pan: 'AABCV5678G', mobile: '98221 44567', email: 'vardhman.spices@example.com', market: 'APMC Vashi Main Market', shop: 'Shop B-018', category: 'Licensed Trader · Spices', address: 'Gala 5, APMC Spices Market, Vashi', status: 'Active', documents: ['License.pdf', 'GST Certificate.pdf'], userLogin: 'vardhman.trader', lastLogin: '05 Aug 2026, 09:28 AM' },
-  { id: 'TR-3', license: 'APMC/DF/2015/097', name: 'Mahalaxmi Foods', business: 'Mahalaxmi Foods', gstin: '27AACFM9012H1Z8', pan: 'AACFM9012H', mobile: '90210 33218', email: 'mahalaxmi.foods@example.com', market: 'APMC Vashi Main Market', shop: 'Shop C-032', category: 'Licensed Trader · Dry Fruits', address: 'Gala 8, APMC Dry Fruit Market, Vashi', status: 'Active', documents: ['License.pdf'], userLogin: 'mahalaxmi.trader', lastLogin: '05 Aug 2026, 09:04 AM' },
-  { id: 'TR-4', license: 'APMC/DF/2019/145', name: 'Konkan Cashew House', business: 'Konkan Cashew House', gstin: '27AADCK3456J1Z4', pan: 'AADCK3456J', mobile: '99870 12456', email: 'konkan.cashew@example.com', market: 'APMC Vashi Main Market', shop: 'Shop D-011', category: 'Licensed Trader · Dry Fruits', address: 'Gala 21, APMC Dry Fruit Market, Vashi', status: 'Active', documents: ['License.pdf', 'GST Certificate.pdf'], userLogin: 'konkan.trader', lastLogin: '05 Aug 2026, 08:39 AM' },
-  { id: 'TR-5', license: 'APMC/SP/2021/063', name: 'Sindhu Spice Traders', business: 'Sindhu Spice Traders', gstin: '27AAFCS7890K1Z1', pan: 'AAFCS7890K', mobile: '98111 22334', email: 'sindhu.spices@example.com', market: 'APMC Vashi Main Market', shop: 'Shop A-206', category: 'Licensed Trader · Spices', address: 'Gala 3, APMC Spices Market, Vashi', status: 'Active', documents: ['License.pdf'], userLogin: 'sindhu.trader', lastLogin: '06 Aug 2026, 08:50 AM' },
-  { id: 'TR-6', license: 'APMC/SP/2026/210', name: 'Konkan Spice Junction', business: 'Konkan Spice Junction Pvt Ltd', gstin: '27AAGCK1122L1Z9', pan: 'AAGCK1122L', mobile: '90112 65534', email: 'konkan.spicejunction@example.com', market: 'APMC Vashi Main Market', shop: 'Shop B-045', category: 'Licensed Trader · Spices', address: 'Gala 17, APMC Spices Market, Vashi', status: 'Pending Approval', documents: ['License Application.pdf'], userLogin: '—', lastLogin: '—' },
-  { id: 'TR-7', license: 'APMC/DF/2026/198', name: 'Ratnagiri Dry Fruits Co.', business: 'Ratnagiri Dry Fruits Co.', gstin: '27AAHCR3344M1Z6', pan: 'AAHCR3344M', mobile: '90332 78812', email: 'ratnagiri.dryfruits@example.com', market: 'APMC Vashi Main Market', shop: 'Shop C-051', category: 'Licensed Trader · Dry Fruits', address: 'Gala 30, APMC Dry Fruit Market, Vashi', status: 'Approved by Management', documents: ['License.pdf', 'GST Certificate.pdf', 'PAN Card.pdf'], userLogin: '—', lastLogin: '—' },
-]
 const traderCategoryOptions = masterConfigs.category.seed.map((row) => row.name)
 const marketOptions = masterConfigs.market.seed.map((row) => row.name)
 
@@ -147,29 +131,30 @@ let users = [
 const loginHistorySeed = { 'U-9': [{ date: '06 Aug 2026', time: '08:30 AM', ip: '10.20.4.55', device: 'Chrome / Windows', result: 'Success' }, { date: '05 Aug 2026', time: '08:15 AM', ip: '10.20.4.55', device: 'Chrome / Windows', result: 'Success' }] }
 
 const workflowRules = [
-  { id: 'WF-1', title: 'Approval Rules', description: 'Trader onboarding requires Management approval before Super Admin activates login.', status: 'Enabled' },
-  { id: 'WF-2', title: 'Reminder Rules', description: 'Send outstanding payment reminders every 3 days after due date.', status: 'Enabled' },
-  { id: 'WF-3', title: 'Inspection Assignment Rules', description: 'Round-robin assignment across active inspectors by market.', status: 'Enabled' },
-  { id: 'WF-4', title: 'Escalation Matrix', description: 'Cases pending review for more than 5 days auto-escalate to Management.', status: 'Enabled' },
-  { id: 'WF-5', title: 'Payment Due Rules', description: 'Commission statements due within 10 days of month-end closing.', status: 'Enabled' },
-  { id: 'WF-6', title: 'Notification Rules', description: 'Send SMS + Email for payment received, invoice generated and case escalated.', status: 'Enabled' },
-  { id: 'WF-7', title: 'Auto Assignment', description: 'New random inspection cases auto-assign to the least-loaded inspector.', status: 'Disabled' },
+  { id: 'WF-1', title: 'Trader Approval Workflow', description: 'New trader records created by Super Admin must be reviewed and approved by APMC Management before login activation.', status: 'Enabled', lastUpdated: '05 Aug 2026', updatedBy: 'Rohan Kulkarni' },
+  { id: 'WF-2', title: 'Payment Reminder Rules', description: 'Send outstanding commission payment reminders to traders every 3 days after the due date until settled.', status: 'Enabled', lastUpdated: '20 Jul 2026', updatedBy: 'Rohan Kulkarni' },
+  { id: 'WF-3', title: 'Inspection Assignment Rules', description: 'New field inspection cases are round-robin assigned across active inspectors within the same market.', status: 'Enabled', lastUpdated: '15 Jul 2026', updatedBy: 'Rohan Kulkarni' },
+  { id: 'WF-4', title: 'Escalation Rules', description: 'Inspection cases pending review for more than 5 days automatically escalate to APMC Management for attention.', status: 'Enabled', lastUpdated: '10 Jul 2026', updatedBy: 'Rohan Kulkarni' },
 ]
 
-const templates = [
-  { id: 'TPL-1', name: 'Payment Received SMS', type: 'SMS', channel: 'Trader', status: 'Active', updated: '02 Aug 2026', body: 'Dear {{trader_name}}, payment of {{amount}} received against {{statement_number}}. - APMC Vashi' },
-  { id: 'TPL-2', name: 'Invoice Generated Email', type: 'Email', channel: 'Trader', status: 'Active', updated: '28 Jul 2026', body: 'Dear {{trader_name}}, your invoice {{invoice_number}} for {{amount}} has been generated on {{date}}.' },
-  { id: 'TPL-3', name: 'Case Escalated Push', type: 'Push Notification', channel: 'Management', status: 'Active', updated: '30 Jul 2026', body: 'Case {{case_id}} for {{trader_name}} has been escalated for review.' },
-  { id: 'TPL-4', name: 'Digital Receipt', type: 'Receipt Template', channel: 'System', status: 'Active', updated: '15 Jul 2026', body: 'APMC Digital Mandi - Receipt {{receipt_number}} · {{trader_name}} · {{amount}} · {{payment_date}}' },
-  { id: 'TPL-5', name: 'Tax Invoice', type: 'Invoice Template', channel: 'System', status: 'Active', updated: '15 Jul 2026', body: 'APMC Digital Mandi - Tax Invoice {{invoice_number}} · {{buyer_name}} · {{total_amount}}' },
-  { id: 'TPL-6', name: 'Market Holiday Notice', type: 'Announcement Template', channel: 'All Roles', status: 'Active', updated: '20 Jul 2026', body: '{{market_name}} will remain closed on {{holiday_date}} for {{reason}}.' },
+const notificationLogs = [
+  { id: 'NL-8001', timestamp: '06 Aug 2026, 11:06 AM', type: 'SMS', recipient: 'Sindhu Spice Traders', trigger: 'Payment Received', channel: 'SMS Gateway', status: 'Delivered', body: 'Dear Sindhu Spice Traders, payment of ₹18,420 received against CS-2026-9005. - APMC Vashi' },
+  { id: 'NL-8000', timestamp: '06 Aug 2026, 08:05 AM', type: 'Email', recipient: 'Rohan Kulkarni', trigger: 'Commodity Activated', channel: 'Email Service', status: 'Delivered', body: 'Dry Ginger has been reactivated in Commodity Master for August trading.' },
+  { id: 'NL-7999', timestamp: '05 Aug 2026, 05:40 PM', type: 'Email', recipient: 'All Trader Users', trigger: 'Fee Version Published', channel: 'Email Service', status: 'Delivered', body: 'A new fee version (v2 · 0.75% / 0.50%) is now active from 01 Apr 2026.' },
+  { id: 'NL-7998', timestamp: '05 Aug 2026, 04:10 PM', type: 'Push Notification', recipient: 'Rohan Kulkarni', trigger: 'Trader Approved by Management', channel: 'Push Service', status: 'Delivered', body: 'Ratnagiri Dry Fruits Co. has been approved by Management. Activate login to complete onboarding.' },
+  { id: 'NL-7997', timestamp: '05 Aug 2026, 06:05 PM', type: 'Email', recipient: 'Rohan Kulkarni', trigger: 'API Latency Alert', channel: 'Email Service', status: 'Failed', body: 'Government APIs integration latency exceeded 1 second — retry scheduled.' },
+  { id: 'NL-7996', timestamp: '04 Aug 2026, 03:30 PM', type: 'Email', recipient: 'Anjali Rane', trigger: 'Trader Created', channel: 'Email Service', status: 'Delivered', body: 'Konkan Spice Junction has been submitted for your review under Trader Approval.' },
+  { id: 'NL-7995', timestamp: '02 Aug 2026, 06:00 PM', type: 'SMS', recipient: 'Vardhman Spices', trigger: 'Payment Reminder', channel: 'SMS Gateway', status: 'Delivered', body: 'Dear Vardhman Spices, your commission statement CS-2026-9002 is due in 3 days.' },
+  { id: 'NL-7994', timestamp: '02 Aug 2026, 10:00 AM', type: 'Email', recipient: 'Rohan Kulkarni', trigger: 'Session Timeout Updated', channel: 'Email Service', status: 'Delivered', body: 'System settings updated: session timeout changed from 30 min to 20 min.' },
 ]
+const notificationTypes = [...new Set(notificationLogs.map((row) => row.type))]
 
-const languages = [
+let languages = [
   { code: 'en', name: 'English', completion: 100, status: 'Active' },
   { code: 'hi', name: 'Hindi', completion: 92, status: 'Active' },
   { code: 'mr', name: 'Marathi', completion: 88, status: 'Active' },
 ]
+const labelSeed = { en: { 'nav.dashboard': 'Dashboard', 'action.save': 'Save', 'action.cancel': 'Cancel', 'label.status': 'Status' }, hi: { 'nav.dashboard': 'डैशबोर्ड', 'action.save': 'सहेजें', 'action.cancel': 'रद्द करें', 'label.status': 'स्थिति' }, mr: { 'nav.dashboard': 'डॅशबोर्ड', 'action.save': 'जतन करा', 'action.cancel': 'रद्द करा', 'label.status': 'स्थिती' } }
 
 const integrations = [
   { id: 'INT-1', name: 'ICICI Payment Gateway', category: 'Payment', health: 'Healthy', latency: '210 ms', lastSync: '06 Aug 2026, 11:05 AM', webhook: 'Active', apiKey: 'icic_live_••••••••4f2a' },
@@ -178,6 +163,7 @@ const integrations = [
   { id: 'INT-4', name: 'Government APIs (GST / e-Invoice)', category: 'Compliance', health: 'Degraded', latency: '1.2 s', lastSync: '05 Aug 2026, 06:00 PM', webhook: 'Inactive', apiKey: 'govt_live_••••••••e921' },
 ]
 
+let backupSeq = 1043
 let backups = [
   { id: 'BK-1042', date: '06 Aug 2026, 02:00 AM', type: 'Scheduled', size: '2.4 GB', status: 'Success' },
   { id: 'BK-1041', date: '05 Aug 2026, 02:00 AM', type: 'Scheduled', size: '2.3 GB', status: 'Success' },
@@ -198,7 +184,8 @@ let notifications = [
   { id: 'SN-4', title: 'Fee Version Published', message: 'Fee version v2 (0.75% / 0.50%) is now active from 01 Apr 2026.', date: '05 Aug 2026', time: '05:40 PM', read: true },
 ]
 
-const license = { version: 'v3.2.0', key: 'APMC-VASHI-2026-••••-••••-7841', expiry: '31 Mar 2027', storageUsed: '8.6 GB of 50 GB', totalUsers: users.length, modules: ['Entry Gate', 'Exit Gate', 'Trader Portal', 'Inspector', 'Accounts Officer', 'APMC Management', 'Super Admin Console'] }
+const license = { version: 'v3.2.0', build: 'Build 2026.08.06-114', key: 'APMC-VASHI-2026-••••-••••-7841', expiry: '31 Mar 2027', dbVersion: 'PostgreSQL 16.3 (simulated)', storageUsed: '8.6 GB of 50 GB', totalUsers: users.length, lastBackup: '06 Aug 2026, 02:00 AM', lastUpdate: '01 Aug 2026', modules: ['Entry Gate', 'Exit Gate', 'Trader Portal', 'Inspector', 'Accounts Officer', 'APMC Management', 'Super Admin Console'] }
+const systemHealth = { database: 'Healthy', server: 'Healthy', api: 'Degraded' }
 
 /* ---------------------------------------------------------------------- */
 /* Shared small helpers (per-file convention used throughout this portal) */
@@ -229,10 +216,13 @@ function ScrollModal({ title, eyebrow, subtitle, close, children, actions, maxWi
 /* ---------------------------------------------------------------------- */
 
 export function SuperAdminDashboard() {
+  const commodities = useMasterCommodities()
+  const traders = useTraders()
+  const approvalEvents = useApprovalEvents()
   const activeTraders = traders.filter((row) => row.status === 'Active').length
   const pendingApprovals = traders.filter((row) => row.status === 'Pending Approval' || row.status === 'Approved by Management').length
   const activeGates = masterConfigs.gate.seed.filter((row) => row.status === 'Active').length
-  const activeCommodities = masterConfigs.commodity.seed.filter((row) => row.status === 'Active').length
+  const activeCommodities = commodities.filter((row) => row.status === 'Active').length
   const recentAdminActivity = auditRows.slice(0, 5)
   const recentLogins = [...users].sort((a, b) => b.lastLogin.localeCompare(a.lastLogin)).slice(0, 5)
   return <section>
@@ -241,7 +231,7 @@ export function SuperAdminDashboard() {
       <Kpi label="Total Users" value={String(users.length).padStart(2, '0')} note="Across all roles"/>
       <Kpi label="Active Traders" value={String(activeTraders).padStart(2, '0')} note="Onboarded and active"/>
       <Kpi label="Active Markets" value={String(masterConfigs.market.seed.filter((r) => r.status === 'Active').length).padStart(2, '0')} note="Configured markets"/>
-      <Kpi label="Total Commodities" value={String(masterConfigs.commodity.seed.length).padStart(2, '0')} note={`${activeCommodities} active`}/>
+      <Kpi label="Total Commodities" value={String(commodities.length).padStart(2, '0')} note={`${activeCommodities} active`}/>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: '.75rem' }}>
       <Kpi label="Active Gates" value={String(activeGates).padStart(2, '0')} note="Entry + Exit gates"/>
@@ -253,14 +243,15 @@ export function SuperAdminDashboard() {
     <div className="ops-grid">
       <article className="panel">
         <PanelTitle title="System Health" note="Live platform status"/>
-        <div className="read-only"><span>Server Status</span><strong><Status>Healthy</Status></strong></div>
-        <div className="read-only"><span>Database Status</span><strong><Status>Healthy</Status></strong></div>
-        <div className="read-only"><span>API Status</span><strong><Status>Degraded</Status></strong></div>
+        <div className="read-only"><span>Server Status</span><strong><Status>{systemHealth.server}</Status></strong></div>
+        <div className="read-only"><span>Database Status</span><strong><Status>{systemHealth.database}</Status></strong></div>
+        <div className="read-only"><span>API Status</span><strong><Status>{systemHealth.api}</Status></strong></div>
       </article>
       <article className="panel">
         <PanelTitle title="System Alerts" note="Requires attention"/>
-        <div className="alert warning"><span>Government APIs integration latency exceeded 1 second.</span></div>
-        <div className="alert warning"><span>2 traders awaiting approval or login activation.</span></div>
+        <div className="alert warning"><AlertTriangle size={17}/><span>Government APIs integration latency exceeded 1 second.</span></div>
+        {pendingApprovals > 0 && <div className="alert warning"><AlertTriangle size={17}/><span>{pendingApprovals} trader{pendingApprovals > 1 ? 's' : ''} awaiting approval or login activation.</span></div>}
+        {approvalEvents.slice(0, 2).map((event) => <div className="alert" key={event.id}><CheckCircle2 size={17}/><span>{event.message}</span></div>)}
       </article>
     </div>
 
@@ -323,7 +314,73 @@ function MasterDataPanel({ configKey }) {
   </section>
 }
 
-export function CommodityMaster() { return <MasterDataPanel configKey="commodity"/> }
+const emptyCommodityForm = () => ({ name: '', category: commodityCategoryOptions[0], unit: commodityUnitOptions[0] })
+
+export function CommodityMaster() {
+  const commodities = useMasterCommodities()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All Statuses')
+  const [editing, setEditing] = useState(null)
+  const [form, setForm] = useState(emptyCommodityForm())
+  const [errors, setErrors] = useState({})
+  const [historyRow, setHistoryRow] = useState(null)
+  const [toast, setToast] = useState('')
+  const filtered = commodities.filter((row) => row.name.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'All Statuses' || row.status === statusFilter))
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const openNew = () => { setEditing({ isNew: true }); setForm(emptyCommodityForm()); setErrors({}) }
+  const openEdit = (row) => { setEditing({ isNew: false, id: row.id }); setForm({ name: row.name, category: row.category, unit: row.unit }); setErrors({}) }
+  const closeModal = () => setEditing(null)
+  const validate = () => {
+    const next = {}
+    if (!form.name.trim()) next.name = 'Enter a commodity name.'
+    else if (isDuplicateCommodityName(form.name, editing?.isNew ? undefined : editing?.id)) next.name = 'A commodity with this name already exists.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    if (editing.isNew) {
+      const row = addCommodity(form)
+      pushAudit({ module: 'Commodity Master', action: 'Commodity Created', oldValue: '—', newValue: row.name, market: 'APMC Vashi Main Market', remarks: `New commodity added — instantly available in Entry Gate, Exit Gate, Inspector, Trader and Reports.` })
+      setToast('Commodity added successfully.')
+    } else {
+      updateCommodity(editing.id, form)
+      pushAudit({ module: 'Commodity Master', action: 'Commodity Updated', oldValue: editing.id, newValue: form.name, market: 'APMC Vashi Main Market', remarks: 'Details updated.' })
+      setToast('Commodity updated successfully.')
+    }
+    closeModal()
+  }
+  const toggleStatus = (row) => {
+    const updated = toggleCommodityStatus(row.id)
+    pushAudit({ module: 'Commodity Master', action: `Commodity ${updated.status === 'Active' ? 'Activated' : 'Deactivated'}`, oldValue: row.status, newValue: updated.status, market: 'APMC Vashi Main Market', remarks: row.name })
+    setToast(`${row.name} ${updated.status === 'Active' ? 'activated' : 'deactivated'}.`)
+  }
+  return <section>
+    <Head title="Commodity Master" description="Master reference data used across Entry Gate, Exit Gate, Inspector, Trader and Reports. New commodities are instantly available for selection portal-wide."><button className="button primary" onClick={openNew}><Package size={16}/> Add Commodity</button></Head>
+    {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
+    <article className="panel">
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search commodity" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option></select></label>
+        <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
+        <button className="button secondary"><Download size={16}/> Export</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity Name</th><th>Category</th><th>Default Unit</th><th>Used In Transactions</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.category}</td><td>{row.unit}</td><td>{row.usedInTransactions ? 'Yes' : 'No'}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title={row.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(row)}>{row.status === 'Active' ? <Lock size={15}/> : <Unlock size={15}/>}</button><button title="Audit History" onClick={() => setHistoryRow(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {commodities.length} records</span></div>
+    </article>
+    {editing && <ScrollModal eyebrow="APMC SUPER ADMIN · COMMODITY MASTER" title={editing.isNew ? 'Add Commodity' : 'Edit Commodity'} subtitle="Master data changes are audited and take effect immediately across the portal." close={closeModal} actions={<><button className="button secondary" onClick={closeModal}>Cancel</button><button className="button primary" onClick={save}>Save</button></>}>
+      <div className="form-grid">
+        <Field label="Commodity Name *" value={form.name} onChange={(value) => update({ name: value })}/>
+        {errors.name && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.name}</small>}
+        <Field label="Category" value={form.category} options={commodityCategoryOptions} onChange={(value) => update({ category: value })}/>
+        <Field label="Default Unit" value={form.unit} options={commodityUnitOptions} onChange={(value) => update({ unit: value })}/>
+      </div>
+    </ScrollModal>}
+    {historyRow && <ScrollModal eyebrow="AUDIT HISTORY" title={historyRow.name} subtitle={`Created by ${historyRow.createdBy} on ${historyRow.createdDate}`} close={() => setHistoryRow(null)}>
+      <div className="timeline">{auditRows.filter((row) => row.remarks?.includes(historyRow.name) || row.newValue === historyRow.name).map((row) => <div key={row.id}><i className="dot blue"/><strong>{row.action}</strong><span>{row.user} · {row.timestamp}</span></div>)}{!auditRows.some((row) => row.remarks?.includes(historyRow.name) || row.newValue === historyRow.name) && <div><i className="dot blue"/><strong>Record created</strong><span>{historyRow.createdBy} · {historyRow.createdDate}</span></div>}</div>
+    </ScrollModal>}
+  </section>
+}
+
 export function MarketMaster() { return <MasterDataPanel configKey="market"/> }
 export function GateMaster() { return <MasterDataPanel configKey="gate"/> }
 export function VehicleMaster() { return <MasterDataPanel configKey="vehicle"/> }
@@ -334,10 +391,10 @@ export function PaymentModeMaster() { return <MasterDataPanel configKey="payment
 /* 3. Trader Management                                                   */
 /* ---------------------------------------------------------------------- */
 
-const emptyTraderForm = () => ({ name: '', gstin: '', pan: '', mobile: '', email: '', market: marketOptions[0], shop: '', category: traderCategoryOptions[0], address: '' })
+const emptyTraderForm = () => ({ name: '', gstin: '', pan: '', mobile: '', email: '', market: marketOptions[0], shop: '', category: traderCategoryOptions[0], address: '', businessType: 'Sole Proprietorship', commodities: '' })
 
 export function TraderManagementAdmin() {
-  const [rows, setRows] = useState(traders)
+  const rows = useTraders()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [creating, setCreating] = useState(false)
@@ -351,27 +408,30 @@ export function TraderManagementAdmin() {
   const createTrader = () => {
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
     const stamp = nowStamp()
-    const row = { id: `TR-${rows.length + 1}`, license: `APMC/PENDING/${rows.length + 1}`, name: form.name.trim(), business: form.name.trim(), gstin: form.gstin.trim(), pan: form.pan.trim(), mobile: form.mobile.trim(), email: form.email.trim(), market: form.market, shop: form.shop.trim(), category: form.category, address: form.address.trim(), status: 'Pending Approval', documents: [], userLogin: '—', lastLogin: '—' }
-    setRows((current) => [row, ...current]); traders = [row, ...traders]
+    const id = nextTraderId()
+    const row = { id, license: `APMC/PENDING/${id}`, name: form.name.trim(), business: form.name.trim(), businessType: form.businessType, gstin: form.gstin.trim(), pan: form.pan.trim(), mobile: form.mobile.trim(), email: form.email.trim(), market: form.market, shop: form.shop.trim(), category: form.category, commodities: form.commodities.trim() || '—', address: form.address.trim(), status: 'Pending Approval', applicationDate: stamp.date, assignedOfficer: 'Anjali Rane', documents: ['License Application.pdf'], userLogin: '—', lastLogin: '—', remarks: '' }
+    addTrader(row)
     pushAudit({ module: 'Trader Management', action: 'Trader Created', oldValue: '—', newValue: 'Pending Approval', market: form.market, remarks: `${row.name} submitted for Management review.` })
     setMessage(`${row.name} created and sent for Management approval.`)
     setForm(emptyTraderForm()); setErrors({}); setCreating(false)
   }
-  const setStatus = (row, status, remark) => { setRows((current) => current.map((r) => r.id === row.id ? { ...r, status } : r)); traders = traders.map((r) => r.id === row.id ? { ...r, status } : r); pushAudit({ module: 'Trader Management', action: remark, oldValue: row.status, newValue: status, market: row.market, remarks: row.name }) }
-  const activateLogin = (row) => { const userLogin = `${row.name.split(' ')[0].toLowerCase()}.trader`; setRows((current) => current.map((r) => r.id === row.id ? { ...r, status: 'Active', userLogin } : r)); traders = traders.map((r) => r.id === row.id ? { ...r, status: 'Active', userLogin } : r); pushAudit({ module: 'Trader Management', action: 'Login Activated', oldValue: 'Approved by Management', newValue: 'Active', market: row.market, remarks: `${row.name} credentials issued.` }); setMessage(`Login activated for ${row.name}. Trader will receive portal credentials.`) }
+  const setStatus = (row, status, remark) => { setTraderStatus(row.id, status); pushAudit({ module: 'Trader Management', action: remark, oldValue: row.status, newValue: status, market: row.market, remarks: row.name }) }
+  const resubmit = (row) => { setTraderStatus(row.id, 'Pending Approval', { remarks: '' }); pushAudit({ module: 'Trader Management', action: 'Application Resubmitted', oldValue: 'Changes Requested', newValue: 'Pending Approval', market: row.market, remarks: `${row.name} resubmitted for Management review.` }); setMessage(`${row.name} resubmitted for Management approval.`) }
+  const activateLogin = (row) => { const userLogin = `${row.name.split(' ')[0].toLowerCase()}.trader`; setTraderStatus(row.id, 'Active', { userLogin }); pushAudit({ module: 'Trader Management', action: 'Login Activated', oldValue: 'Approved by Management', newValue: 'Active', market: row.market, remarks: `${row.name} credentials issued.` }); setMessage(`Login activated for ${row.name}. Trader will receive portal credentials.`) }
   return <section>
     <Head title="Trader Management" description="Super Admin owns all trader master records. Management may only Approve, Reject, or Request Changes."><button className="button primary" onClick={() => setCreating(true)}><Users size={16}/> Add Trader</button></Head>
     {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
     <article className="panel">
       <div className="filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search trader, license or GSTIN" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
-        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option><option>Pending Approval</option><option>Approved by Management</option></select></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option><option>Pending Approval</option><option>Approved by Management</option><option>Changes Requested</option><option>Rejected</option></select></label>
         <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
         <button className="button secondary"><Download size={16}/> Export</button>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License</th><th>Market</th><th>Category</th><th>Status</th><th>User Login</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.license}</td><td>{row.market}</td><td>{row.category}</td><td><Status>{row.status}</Status></td><td>{row.userLogin}</td><td className="table-actions">
         <button title="View Profile" onClick={() => setProfile(row)}><Eye size={15}/></button>
         {row.status === 'Approved by Management' && <button className="link-button" onClick={() => activateLogin(row)}>Activate Login</button>}
+        {row.status === 'Changes Requested' && <button className="link-button" onClick={() => resubmit(row)}>Resubmit</button>}
         {row.status === 'Active' && <button title="Deactivate" onClick={() => setStatus(row, 'Inactive', 'Trader Deactivated')}><Lock size={15}/></button>}
         {row.status === 'Inactive' && <button title="Activate" onClick={() => setStatus(row, 'Active', 'Trader Activated')}><Unlock size={15}/></button>}
       </td></tr>)}</tbody></table></div>
@@ -380,6 +440,7 @@ export function TraderManagementAdmin() {
       <div className="form-grid">
         <Field label="Trader / Business Name *" value={form.name} onChange={(value) => update({ name: value })}/>
         {errors.name && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.name}</small>}
+        <Field label="Business Type" value={form.businessType} options={['Sole Proprietorship', 'Partnership', 'Private Limited']} onChange={(value) => update({ businessType: value })}/>
         <Field label="GSTIN *" value={form.gstin} onChange={(value) => update({ gstin: value })}/>
         <Field label="PAN" value={form.pan} onChange={(value) => update({ pan: value })}/>
         <Field label="Mobile *" value={form.mobile} onChange={(value) => update({ mobile: value })}/>
@@ -387,12 +448,14 @@ export function TraderManagementAdmin() {
         <Field label="Market" value={form.market} options={marketOptions} onChange={(value) => update({ market: value })}/>
         <Field label="Shop Number" value={form.shop} onChange={(value) => update({ shop: value })}/>
         <Field label="Category" value={form.category} options={traderCategoryOptions} onChange={(value) => update({ category: value })}/>
+        <Field label="Commodities Dealt In" value={form.commodities} onChange={(value) => update({ commodities: value })} full/>
         <Field label="Address" value={form.address} onChange={(value) => update({ address: value })} full/>
       </div>
     </ScrollModal>}
     {profile && <ScrollModal eyebrow="APMC SUPER ADMIN · TRADER PROFILE" title={profile.name} subtitle={`${profile.license} · ${profile.category}`} close={() => setProfile(null)}>
+      {profile.status === 'Changes Requested' && profile.remarks && <div className="alert warning"><AlertTriangle size={17}/><span>Management requested changes: {profile.remarks}</span></div>}
       <div className="verification-groups">
-        <section className="verify-group"><h3>Business Information</h3><div className="read-only"><span>Business Name</span><strong>{profile.business}</strong></div><div className="read-only"><span>GSTIN</span><strong>{profile.gstin}</strong></div><div className="read-only"><span>PAN</span><strong>{profile.pan}</strong></div><div className="read-only"><span>Address</span><strong>{profile.address}</strong></div></section>
+        <section className="verify-group"><h3>Business Information</h3><div className="read-only"><span>Business Name</span><strong>{profile.business}</strong></div><div className="read-only"><span>Business Type</span><strong>{profile.businessType}</strong></div><div className="read-only"><span>GSTIN</span><strong>{profile.gstin}</strong></div><div className="read-only"><span>PAN</span><strong>{profile.pan}</strong></div><div className="read-only"><span>Address</span><strong>{profile.address}</strong></div></section>
         <section className="verify-group"><h3>Contact &amp; Access</h3><div className="read-only"><span>Mobile</span><strong>{profile.mobile}</strong></div><div className="read-only"><span>Email</span><strong>{profile.email || '—'}</strong></div><div className="read-only"><span>User Login</span><strong>{profile.userLogin}</strong></div><div className="read-only"><span>Last Login</span><strong>{profile.lastLogin}</strong></div></section>
       </div>
       <article className="panel"><PanelTitle title="Market Assignment" note="Read-only"/><div className="read-only"><span>Market</span><strong>{profile.market}</strong></div><div className="read-only"><span>Shop Number</span><strong>{profile.shop}</strong></div><div className="read-only"><span>Category</span><strong>{profile.category}</strong></div></article>
@@ -450,17 +513,46 @@ export function FeeConfiguration() {
 /* 5. User & Role Management                                              */
 /* ---------------------------------------------------------------------- */
 
+const gateAssignedRoles = ['Entry Gate Officer', 'Exit Gate Officer']
+const emptyUserForm = () => ({ name: '', username: '', email: '', mobile: '', role: roleOptions[0], department: '', market: marketOptions[0], gate: '', password: '', confirmPassword: '' })
+const gateOptions = masterConfigs.gate.seed.map((row) => row.code)
+
 export function UserRoleManagement() {
   const [rows, setRows] = useState(users)
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('All Roles')
   const [message, setMessage] = useState('')
   const [historyUser, setHistoryUser] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState(emptyUserForm())
+  const [errors, setErrors] = useState({})
   const filtered = rows.filter((row) => row.name.toLowerCase().includes(search.toLowerCase()) && (role === 'All Roles' || row.role === role))
   const setUserStatus = (row, status, action) => { setRows((current) => current.map((r) => r.id === row.id ? { ...r, status } : r)); users = users.map((r) => r.id === row.id ? { ...r, status } : r); pushAudit({ module: 'User Management', action, oldValue: row.status, newValue: status, market: row.market, remarks: row.name }) }
   const resetPassword = (row) => { pushAudit({ module: 'User Management', action: 'Password Reset', oldValue: '—', newValue: '—', market: row.market, remarks: `Reset for ${row.name}.` }); setMessage(`Password reset link sent to ${row.name}.`) }
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const openNew = () => { setForm(emptyUserForm()); setErrors({}); setCreating(true) }
+  const validate = () => {
+    const next = {}
+    if (!form.name.trim()) next.name = 'Enter full name.'
+    if (!form.username.trim()) next.username = 'Enter a username.'
+    else if (users.some((row) => row.username === form.username.trim())) next.username = 'Username already exists.'
+    if (!form.mobile.trim()) next.mobile = 'Enter mobile number.'
+    if (!form.password) next.password = 'Enter a password.'
+    else if (form.password.length < 8) next.password = 'Password must be at least 8 characters.'
+    if (form.confirmPassword !== form.password) next.confirmPassword = 'Passwords do not match.'
+    return next
+  }
+  const createUser = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const stamp = nowStamp()
+    const row = { id: `U-${rows.length + 1}`, name: form.name.trim(), username: form.username.trim(), email: form.email.trim(), mobile: form.mobile.trim(), role: form.role, market: form.market, gate: gateAssignedRoles.includes(form.role) ? form.gate || '—' : '—', department: form.department.trim() || '—', status: 'Active', lastLogin: '—' }
+    setRows((current) => [row, ...current]); users = [row, ...users]
+    pushAudit({ module: 'User Management', action: 'User Created', oldValue: '—', newValue: row.role, market: row.market, remarks: `${row.name} added as ${row.role}.` })
+    setMessage(`${row.name} created successfully as ${row.role}.`)
+    setCreating(false)
+  }
   return <section>
-    <Head title="User & Role Management" description="Manage all portal users across every role."/>
+    <Head title="User & Role Management" description="Manage all portal users across every role."><button className="button primary" onClick={openNew}><UserCog size={16}/> Add User</button></Head>
     {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
     <article className="panel">
       <div className="filters">
@@ -478,6 +570,26 @@ export function UserRoleManagement() {
     {historyUser && <ScrollModal eyebrow="LOGIN HISTORY" title={historyUser.name} subtitle={`${historyUser.role} · ${historyUser.department !== '—' ? historyUser.department : historyUser.market}`} close={() => setHistoryUser(null)}>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Time</th><th>IP Address</th><th>Device</th><th>Result</th></tr></thead><tbody>{(loginHistorySeed[historyUser.id] || [{ date: historyUser.lastLogin.split(', ')[0], time: historyUser.lastLogin.split(', ')[1], ip: '10.20.4.55', device: 'Chrome / Windows', result: 'Success' }]).map((row, index) => <tr key={index}><td>{row.date}</td><td>{row.time}</td><td>{row.ip}</td><td>{row.device}</td><td><Status>{row.result}</Status></td></tr>)}</tbody></table></div>
     </ScrollModal>}
+    {creating && <ScrollModal eyebrow="APMC SUPER ADMIN · ADD USER" title="Create New User" subtitle="New users are created as Active and can sign in immediately with the credentials below." close={() => setCreating(false)} actions={<><button className="button secondary" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" onClick={createUser}>Save</button></>}>
+      <div className="form-grid">
+        <Field label="Full Name *" value={form.name} onChange={(value) => update({ name: value })}/>
+        {errors.name && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.name}</small>}
+        <Field label="Username *" value={form.username} onChange={(value) => update({ username: value })}/>
+        {errors.username && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.username}</small>}
+        <Field label="Email" type="email" value={form.email} onChange={(value) => update({ email: value })}/>
+        <Field label="Mobile Number *" value={form.mobile} onChange={(value) => update({ mobile: value })}/>
+        {errors.mobile && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.mobile}</small>}
+        <Field label="Role" value={form.role} options={roleOptions} onChange={(value) => update({ role: value, gate: '' })}/>
+        <Field label="Department" value={form.department} onChange={(value) => update({ department: value })}/>
+        <Field label="Market" value={form.market} options={marketOptions} onChange={(value) => update({ market: value })}/>
+        {gateAssignedRoles.includes(form.role) && <Field label="Gate Assignment" value={form.gate || gateOptions[0]} options={gateOptions} onChange={(value) => update({ gate: value })}/>}
+        <Field label="Password *" type="password" value={form.password} onChange={(value) => update({ password: value })}/>
+        {errors.password && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.password}</small>}
+        <Field label="Confirm Password *" type="password" value={form.confirmPassword} onChange={(value) => update({ confirmPassword: value })}/>
+        {errors.confirmPassword && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.confirmPassword}</small>}
+        <Field label="Status" value="Active" readOnly/>
+      </div>
+    </ScrollModal>}
   </section>
 }
 
@@ -488,31 +600,52 @@ export function UserRoleManagement() {
 export function WorkflowConfiguration() {
   const [rows, setRows] = useState(workflowRules)
   const [editing, setEditing] = useState(null)
-  const toggle = (row) => { setRows((current) => current.map((r) => r.id === row.id ? { ...r, status: r.status === 'Enabled' ? 'Disabled' : 'Enabled' } : r)); pushAudit({ module: 'Workflow Configuration', action: `${row.title} ${row.status === 'Enabled' ? 'Disabled' : 'Enabled'}`, oldValue: row.status, newValue: row.status === 'Enabled' ? 'Disabled' : 'Enabled', market: 'APMC Vashi Main Market', remarks: row.title }); setEditing(null) }
+  const toggle = (row) => {
+    const stamp = nowStamp()
+    const nextStatus = row.status === 'Enabled' ? 'Disabled' : 'Enabled'
+    setRows((current) => current.map((r) => r.id === row.id ? { ...r, status: nextStatus, lastUpdated: stamp.date, updatedBy: currentAdmin.name } : r))
+    setEditing((current) => current ? { ...current, status: nextStatus, lastUpdated: stamp.date, updatedBy: currentAdmin.name } : current)
+    pushAudit({ module: 'Workflow Configuration', action: `${row.title} ${nextStatus}`, oldValue: row.status, newValue: nextStatus, market: 'APMC Vashi Main Market', remarks: row.title })
+  }
   return <section>
-    <Head title="Workflow Configuration" description="Configure approval, escalation, reminder and assignment rules — no coding required."/>
+    <Head title="Workflow Configuration" description="Business workflow rules that govern approvals, reminders, assignment and escalation — no coding required."/>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '.9rem' }}>{rows.map((row) => <ConfigCard key={row.id} icon={Workflow} title={row.title} note={row.description} status={row.status} onEdit={() => setEditing(row)}/>)}</div>
-    {editing && <ScrollModal eyebrow="WORKFLOW CONFIGURATION" title={editing.title} subtitle={editing.description} close={() => setEditing(null)} actions={<><button className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" onClick={() => toggle(editing)}>{editing.status === 'Enabled' ? 'Disable Rule' : 'Enable Rule'}</button></>}>
+    {editing && <ScrollModal eyebrow="WORKFLOW CONFIGURATION" title={editing.title} subtitle="Business rule configuration" close={() => setEditing(null)} actions={<><button className="button secondary" onClick={() => setEditing(null)}>Close</button><button className="button primary" onClick={() => toggle(editing)}>{editing.status === 'Enabled' ? 'Disable Rule' : 'Enable Rule'}</button></>}>
+      <div className="read-only"><span>Rule Description</span><strong>{editing.description}</strong></div>
       <div className="read-only"><span>Current Status</span><strong><Status>{editing.status}</Status></strong></div>
-      <p className="muted">Detailed rule parameters (thresholds, recipients, escalation levels) are configured here in the full system. This prototype demonstrates the enable/disable toggle and audit trail.</p>
+      <div className="read-only"><span>Last Updated</span><strong>{editing.lastUpdated}</strong></div>
+      <div className="read-only"><span>Updated By</span><strong>{editing.updatedBy}</strong></div>
     </ScrollModal>}
   </section>
 }
 
 /* ---------------------------------------------------------------------- */
-/* 7. Notification & Template Management                                  */
+/* 7. Notification Logs                                                   */
 /* ---------------------------------------------------------------------- */
 
-export function TemplateManagement() {
-  const [preview, setPreview] = useState(null)
+export function NotificationLogs() {
+  const [filters, setFilters] = useState({ date: '', type: 'All Types', recipient: '', status: 'All Statuses' })
+  const [details, setDetails] = useState(null)
+  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: '', type: 'All Types', recipient: '', status: 'All Statuses' })
+  const filtered = notificationLogs.filter((row) => (!filters.date || row.timestamp.startsWith(filters.date)) && (filters.type === 'All Types' || row.type === filters.type) && (filters.status === 'All Statuses' || row.status === filters.status) && row.recipient.toLowerCase().includes(filters.recipient.toLowerCase()))
   return <section>
-    <Head title="Notification & Template Management" description="Manage SMS, Email, Push, Receipt, Invoice and Announcement templates."/>
+    <Head title="Notification Logs" description="Monitor every notification generated by the system — SMS, Email and Push — across all roles."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Template Name</th><th>Type</th><th>Channel</th><th>Status</th><th>Last Updated</th><th>Actions</th></tr></thead><tbody>{templates.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.type}</td><td>{row.channel}</td><td><Status>{row.status}</Status></td><td>{row.updated}</td><td className="table-actions"><button title="Preview" onClick={() => setPreview(row)}><Eye size={15}/></button><button title="Edit">Edit</button><button title="Version History">History</button></td></tr>)}</tbody></table></div>
+      <div className="filters extended-filters">
+        <label>Date<input type="date" onChange={(event) => change('date', event.target.value ? new Date(event.target.value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '')}/></label>
+        <label>Notification Type<select value={filters.type} onChange={(event) => change('type', event.target.value)}><option>All Types</option>{notificationTypes.map((option) => <option key={option}>{option}</option>)}</select></label>
+        <label className="filter-search"><Search size={17}/><input placeholder="Search recipient" value={filters.recipient} onChange={(event) => change('recipient', event.target.value)}/></label>
+        <label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>All Statuses</option><option>Delivered</option><option>Failed</option></select></label>
+        <button className="button secondary" onClick={clear}>Clear Filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Date &amp; Time</th><th>Notification Type</th><th>Recipient</th><th>Trigger Event</th><th>Delivery Channel</th><th>Delivery Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.timestamp}</td><td>{row.type}</td><td>{row.recipient}</td><td>{row.trigger}</td><td>{row.channel}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="View Details" onClick={() => setDetails(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {notificationLogs.length} notifications</span></div>
     </article>
-    {preview && <ScrollModal eyebrow="TEMPLATE PREVIEW" title={preview.name} subtitle={`${preview.type} · ${preview.channel}`} close={() => setPreview(null)}>
-      <div className="read-only" style={{ whiteSpace: 'pre-wrap' }}><span>Template Body</span><strong>{preview.body}</strong></div>
-      <p className="muted">Variables such as {'{{trader_name}}'} are replaced automatically when the notification is sent.</p>
+    {details && <ScrollModal eyebrow="NOTIFICATION DETAILS" title={details.trigger} subtitle={`${details.type} · ${details.channel} · ${details.timestamp}`} close={() => setDetails(null)}>
+      <div className="read-only"><span>Recipient</span><strong>{details.recipient}</strong></div>
+      <div className="read-only"><span>Delivery Status</span><strong><Status>{details.status}</Status></strong></div>
+      <div className="read-only" style={{ whiteSpace: 'pre-wrap' }}><span>Message</span><strong>{details.body}</strong></div>
     </ScrollModal>}
   </section>
 }
@@ -522,11 +655,48 @@ export function TemplateManagement() {
 /* ---------------------------------------------------------------------- */
 
 export function LanguageManagement() {
+  const [rows, setRows] = useState(languages)
+  const [editingLang, setEditingLang] = useState(null)
+  const [labels, setLabels] = useState({})
+  const [previewLang, setPreviewLang] = useState(null)
+  const [toast, setToast] = useState('')
+  const openEdit = (row) => { setEditingLang(row); setLabels({ ...labelSeed[row.code] }) }
+  const saveLabels = () => {
+    languages = languages.map((row) => row.id === editingLang.id || row.code === editingLang.code ? { ...row, completion: 100 } : row)
+    setRows(languages)
+    pushAudit({ module: 'Language Management', action: 'Labels Updated', oldValue: '—', newValue: editingLang.name, market: '—', remarks: `Translation labels updated for ${editingLang.name}.` })
+    setToast(`Labels saved successfully for ${editingLang.name}.`)
+    setEditingLang(null)
+  }
+  const triggerImport = (row) => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.accept = '.json,.csv'
+    input.onchange = () => {
+      pushAudit({ module: 'Language Management', action: 'Translation Imported', oldValue: '—', newValue: row.name, market: '—', remarks: `Translation file imported for ${row.name}.` })
+      setToast(`Translation file imported successfully for ${row.name}.`)
+    }
+    input.click()
+  }
+  const exportLang = (row) => {
+    const file = new Blob([JSON.stringify(labelSeed[row.code] || {}, null, 2)], { type: 'application/json' })
+    const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.code}-translations.json`; link.click(); URL.revokeObjectURL(link.href)
+    setToast(`Translation file exported for ${row.name}.`)
+  }
   return <section>
     <Head title="Language Management" description="Manage portal translations for English, Hindi and Marathi."/>
+    {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{languages.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit Labels">Edit Labels</button><button title="Import">Import</button><button title="Export"><Download size={15}/></button><button title="Preview"><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit Labels" onClick={() => openEdit(row)}>Edit Labels</button><button title="Import" onClick={() => triggerImport(row)}>Import</button><button title="Export" onClick={() => exportLang(row)}><Download size={15}/></button><button title="Preview" onClick={() => setPreviewLang(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
+    {editingLang && <ScrollModal eyebrow="APMC SUPER ADMIN · LANGUAGE MANAGEMENT" title={`Edit Labels — ${editingLang.name}`} subtitle="Update portal translation strings for this language." close={() => setEditingLang(null)} actions={<><button className="button secondary" onClick={() => setEditingLang(null)}>Cancel</button><button className="button primary" onClick={saveLabels}>Save</button></>}>
+      <div className="form-grid">{Object.entries(labels).map(([key, value]) => <Field key={key} label={key} value={value} onChange={(next) => setLabels((current) => ({ ...current, [key]: next }))}/>)}</div>
+    </ScrollModal>}
+    {previewLang && <ScrollModal eyebrow="LANGUAGE PREVIEW" title={`${previewLang.name} Interface Preview`} subtitle="Sample of translated portal labels" close={() => setPreviewLang(null)}>
+      <div className="read-only"><span>{labelSeed.en['nav.dashboard']}</span><strong>{labelSeed[previewLang.code]['nav.dashboard']}</strong></div>
+      <div className="read-only"><span>{labelSeed.en['action.save']}</span><strong>{labelSeed[previewLang.code]['action.save']}</strong></div>
+      <div className="read-only"><span>{labelSeed.en['action.cancel']}</span><strong>{labelSeed[previewLang.code]['action.cancel']}</strong></div>
+      <div className="read-only"><span>{labelSeed.en['label.status']}</span><strong>{labelSeed[previewLang.code]['label.status']}</strong></div>
+    </ScrollModal>}
   </section>
 }
 
@@ -566,6 +736,7 @@ export function AuditCenter() {
 const systemReportTypes = [['user', 'User Report'], ['role', 'Role Report'], ['config', 'Configuration Report'], ['audit', 'Audit Report'], ['usage', 'System Usage Report'], ['login', 'Login Report'], ['master', 'Master Data Report']]
 
 export function SystemReports() {
+  const commodities = useMasterCommodities()
   const [report, setReport] = useState('user')
   const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
@@ -578,7 +749,7 @@ export function SystemReports() {
       {report === 'audit' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Timestamp</th><th>Module</th><th>Action</th><th>User</th></tr></thead><tbody>{auditRows.slice(0, 10).map((row) => <tr key={row.id}><td>{row.timestamp}</td><td>{row.module}</td><td>{row.action}</td><td>{row.user}</td></tr>)}</tbody></table></div>}
       {report === 'usage' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody><tr><td>Total Users</td><td>{users.length}</td></tr><tr><td>Active Sessions</td><td>09</td></tr><tr><td>Today's Transactions</td><td>14</td></tr><tr><td>Storage Used</td><td>{license.storageUsed}</td></tr></tbody></table></div>}
       {report === 'login' && <div className="table-wrap"><table className="data-table"><thead><tr><th>User</th><th>Role</th><th>Last Login</th><th>Status</th></tr></thead><tbody>{users.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.role}</td><td>{row.lastLogin}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>}
-      {report === 'master' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Master</th><th>Total Records</th><th>Active</th></tr></thead><tbody>{Object.entries(masterConfigs).map(([key, config]) => <tr key={key}><td>{config.title}</td><td>{config.seed.length}</td><td>{config.seed.filter((row) => row.status === 'Active').length}</td></tr>)}</tbody></table></div>}
+      {report === 'master' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Master</th><th>Total Records</th><th>Active</th></tr></thead><tbody><tr><td>Commodity Master</td><td>{commodities.length}</td><td>{commodities.filter((row) => row.status === 'Active').length}</td></tr>{Object.entries(masterConfigs).map(([key, config]) => <tr key={key}><td>{config.title}</td><td>{config.seed.length}</td><td>{config.seed.filter((row) => row.status === 'Active').length}</td></tr>)}</tbody></table></div>}
     </article>
   </section>
 }
@@ -611,7 +782,19 @@ export function ApiIntegrations() {
 export function BackupRecovery() {
   const [rows, setRows] = useState(backups)
   const [message, setMessage] = useState('')
-  const runBackup = () => { const stamp = nowStamp(); const entry = { id: `BK-${1043 + rows.length - backups.length}`, date: `${stamp.date}, ${stamp.time}`, type: 'Manual', size: '2.4 GB', status: 'Success' }; backups = [entry, ...backups]; setRows(backups); pushAudit({ module: 'Backup & Recovery', action: 'Manual Backup Triggered', oldValue: '—', newValue: entry.id, market: '—', remarks: 'Manual backup completed successfully.' }); setMessage(`Manual backup ${entry.id} completed successfully.`) }
+  const [restoring, setRestoring] = useState(null)
+  const runBackup = () => {
+    const stamp = nowStamp()
+    const entry = { id: `BK-${backupSeq++}`, date: `${stamp.date}, ${stamp.time}`, type: 'Manual', size: `${(2.2 + Math.round((rows.length % 5) * 3) / 100).toFixed(1)} GB`, status: 'Success' }
+    backups = [entry, ...backups]; setRows(backups)
+    pushAudit({ module: 'Backup & Recovery', action: 'Manual Backup Triggered', oldValue: '—', newValue: entry.id, market: '—', remarks: 'Manual backup completed successfully.' })
+    setMessage(`Manual backup ${entry.id} completed successfully.`)
+  }
+  const confirmRestore = () => {
+    pushAudit({ module: 'Backup & Recovery', action: 'Backup Restored', oldValue: '—', newValue: restoring.id, market: '—', remarks: `System restored from backup ${restoring.id}.` })
+    setMessage(`System successfully restored from backup ${restoring.id}.`)
+    setRestoring(null)
+  }
   return <section>
     <Head title="Backup & Recovery" description="Scheduled and manual backups, retention and restore."><button className="button primary" onClick={runBackup}><Database size={16}/> Run Manual Backup</button></Head>
     {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
@@ -622,8 +805,11 @@ export function BackupRecovery() {
     </div>
     <article className="panel">
       <PanelTitle title="Backup History" note="Most recent first"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Backup ID</th><th>Date</th><th>Type</th><th>Size</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.date}</td><td>{row.type}</td><td>{row.size}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Restore">Restore</button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Backup ID</th><th>Date</th><th>Type</th><th>Size</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.date}</td><td>{row.type}</td><td>{row.size}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Restore" onClick={() => setRestoring(row)}><RefreshCcw size={15}/> Restore</button></td></tr>)}</tbody></table></div>
     </article>
+    {restoring && <ScrollModal eyebrow="CONFIRM RESTORE" title={`Restore from ${restoring.id}?`} subtitle={`Backup taken on ${restoring.date}`} close={() => setRestoring(null)} actions={<><button className="button secondary" onClick={() => setRestoring(null)}>Cancel</button><button className="button primary" onClick={confirmRestore}>Confirm Restore</button></>}>
+      <div className="alert warning"><AlertTriangle size={18}/><span>Restoring will roll back system data to the state captured in this backup. This action is logged in the Audit Center.</span></div>
+    </ScrollModal>}
   </section>
 }
 
@@ -644,7 +830,7 @@ export function SystemSettings() {
         <Field label="Portal Name" value={form.portalName} onChange={(value) => update({ portalName: value })}/>
         <Field label="Timezone" value={form.timezone} readOnly/>
         <Field label="Currency" value={form.currency} readOnly/>
-        <Field label="Financial Year" value={form.financialYear} readOnly/>
+        <Field label="Financial Year" value={form.financialYear} options={['April – March', 'January – December', 'Custom Financial Year']} onChange={(value) => update({ financialYear: value })}/>
         <Field label="Session Timeout (minutes)" type="number" value={form.sessionTimeout} onChange={(value) => update({ sessionTimeout: value })}/>
         <Field label="Minimum Password Length" type="number" value={form.minPasswordLength} onChange={(value) => update({ minPasswordLength: value })}/>
         <Field label="Multi-factor Authentication" value={form.mfa} options={['Enabled', 'Disabled']} onChange={(value) => update({ mfa: value })}/>
@@ -705,13 +891,25 @@ export function SystemAnnouncements() {
 
 export function LicenseManagement() {
   return <section>
-    <Head title="License Management" description="Current license, usage and enabled modules."/>
+    <Head title="License Management" description="System information dashboard — license, version, health and usage at a glance."/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Current Version" value={license.version} note="Deployed build"/>
+      <Kpi label="Current Product Version" value={license.version} note="Deployed release"/>
+      <Kpi label="Installed Build" value={license.build} note="Current build number"/>
       <Kpi label="License Expiry" value={license.expiry} note="Renewal required before this date"/>
-      <Kpi label="Storage Used" value={license.storageUsed} note="Of allocated quota"/>
-      <Kpi label="Total Users" value={String(license.totalUsers).padStart(2, '0')} note="Licensed seats in use"/>
+      <Kpi label="Database Version" value={license.dbVersion} note="Data layer version"/>
     </div>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: '.75rem' }}>
+      <Kpi label="Active Users" value={String(license.totalUsers).padStart(2, '0')} note="Licensed seats in use"/>
+      <Kpi label="Storage Used" value={license.storageUsed} note="Of allocated quota"/>
+      <Kpi label="Last Backup Date" value={license.lastBackup} note="Most recent successful backup"/>
+      <Kpi label="Last System Update" value={license.lastUpdate} note="Most recent platform update"/>
+    </div>
+    <article className="panel">
+      <PanelTitle title="System Health" note="Live status of core services"/>
+      <div className="read-only"><span>Database Status</span><strong><Status>{systemHealth.database}</Status></strong></div>
+      <div className="read-only"><span>Server Status</span><strong><Status>{systemHealth.server}</Status></strong></div>
+      <div className="read-only"><span>API Status</span><strong><Status>{systemHealth.api}</Status></strong></div>
+    </article>
     <article className="panel">
       <PanelTitle title="License Key" note="Masked for security"/>
       <div className="read-only"><span>License Key</span><strong>{license.key}</strong></div>

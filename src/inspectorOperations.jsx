@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, BarChart3, Camera, CheckCircle2, ClipboardCheck, Download, Eye, Flag, History, LayoutDashboard, Plus, Search, Trash2, TrendingUp, Upload, X } from 'lucide-react'
 import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate, useCommodityRates } from './commodityRates'
+import { useActiveCommodityNames } from './masterCommodities'
 
 export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
@@ -112,6 +113,7 @@ function PhotoUpload({ photo, setPhoto }) {
 function activityTone(type) { return type === 'Case Escalated' ? 'amber' : type === 'Case Reviewed' || type === 'Inspection Completed' ? 'green' : 'blue' }
 
 export function InspectorDashboard() {
+  const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const cases = useCases()
   const rates = useCommodityRates()
@@ -156,6 +158,7 @@ const emptyVisitForm = () => ({ trader: null, shop: '', commodity: commodityType
 const makeVisitMeta = () => { const now = new Date(); return { id: nextVisitNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) } }
 
 export function FieldVisitLog() {
+  const commodityTypes = useActiveCommodityNames()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const prefillTrader = useMemo(() => { const name = searchParams.get('trader'); return name ? traderDirectory.find((trader) => trader.name === name) || null : null }, [searchParams])
@@ -208,6 +211,7 @@ export function FieldVisitLog() {
 }
 
 export function DailyCommodityRates() {
+  const commodityTypes = useActiveCommodityNames()
   const rates = useCommodityRates()
   const [form, setForm] = useState({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' })
   const [errors, setErrors] = useState({})
@@ -315,6 +319,7 @@ function CaseDetail({ caseId, close }) {
 }
 
 export function InspectionHistory() {
+  const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const submitted = useMemo(() => visits.filter((row) => row.status === 'Submitted'), [visits])
   const [filters, setFilters] = useState({ date: '', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
@@ -363,6 +368,7 @@ export function InspectionHistory() {
 }
 
 export function CommodityRateHistory() {
+  const commodityTypes = useActiveCommodityNames()
   const rates = useCommodityRates()
   const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities' })
   const [viewing, setViewing] = useState(null)

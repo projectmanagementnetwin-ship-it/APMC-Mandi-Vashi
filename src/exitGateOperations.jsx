@@ -1,6 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
+import { useActiveCommodityNames } from './masterCommodities'
 
 export const exitOperationsNav = [
   { label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard },
@@ -94,6 +95,7 @@ function BillDocument({ document, setDocument }) {
 }
 
 export function ExitRegister() {
+  const commodityTypes = useActiveCommodityNames()
   const navigate = useNavigate()
   const [regMeta, setRegMeta] = useState(makeMeta)
   const [form, setForm] = useState(emptyForm())
@@ -167,6 +169,7 @@ function ExitRegisterSuccess({ entry, close }) {
 }
 
 export function ExitLogs() {
+  const commodityTypes = useActiveCommodityNames()
   const rows = useExitRows()
   const [filters, setFilters] = useState({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
