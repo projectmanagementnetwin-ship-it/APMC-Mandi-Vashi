@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
 
@@ -206,7 +206,11 @@ const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports'
 function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
 function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#8a5d10' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
-function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Kpi({ label, value, note, tone = 'teal', badge }) { return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#8a5d10' }}>{badge}</span>}<span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Toast({ message, onClose }) {
+  useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer) }, [message])
+  return <div className="success-banner"><CheckCircle2 size={19}/><span style={{ flex: 1 }}>{message}</span><button onClick={onClose} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0 }}><X size={16}/></button></div>
+}
 function Status({ children }) {
   const tone = ['Paid', 'Matched', 'Generated', 'Published', 'Completed', 'Submitted', 'Read', 'Low', 'Excellent', 'Active', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Escalated', 'Short Payment', 'High', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
@@ -505,9 +509,9 @@ export function TraderApproval() {
   }
   return <section>
     <Head title="Trader Approval" description="Review trader applications created by Super Admin. Approved traders are handed back for login activation."/>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Pending Approvals" value={String(pending.length).padStart(2, '0')} note="Awaiting your review" tone={pending.length > 0 ? 'amber' : 'teal'}/>
+      <Kpi label="Pending Approvals" value={String(pending.length).padStart(2, '0')} note="Awaiting your review" badge={pending.length > 0 ? 'Action Needed' : undefined}/>
       <Kpi label="Approved by Management" value={String(traders.filter((r) => r.status === 'Approved by Management').length).padStart(2, '0')} note="Awaiting login activation"/>
       <Kpi label="Active Traders" value={String(traders.filter((r) => r.status === 'Active').length).padStart(2, '0')} note="Fully onboarded"/>
       <Kpi label="Rejected / Changes Requested" value={String(traders.filter((r) => r.status === 'Rejected' || r.status === 'Changes Requested').length).padStart(2, '0')} note="Returned to Super Admin"/>
@@ -811,7 +815,7 @@ export function CircularsAndAnnouncements() {
   }
   return <section>
     <Head title="Circulars & Announcements" description="Publish market-wide notices. Published circulars become visible in the Notifications module of the targeted roles."/>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <section className="ops-section">
       <div className="form-grid">
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Title *</span><input value={form.title} onChange={(event) => update({ title: event.target.value })} placeholder="Revised Gate Timings"/>{errors.title && <small className="field-error">{errors.title}</small>}</label>

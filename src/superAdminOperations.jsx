@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Bell, Boxes, Building2, CheckCircle2, CreditCard, Database, DoorOpen, Download, Eye, FileText, Globe2, HardDrive, KeyRound, Lock, Megaphone, MessageSquare, Package, Percent, Plug, RefreshCcw, Search, Settings, ShieldCheck, Tags, Truck, Unlock, UserCog, Users, Workflow, X } from 'lucide-react'
 import { addCommodity, isDuplicateCommodityName, toggleCommodityStatus, updateCommodity, useMasterCommodities } from './masterCommodities'
 import { addTrader, nextTraderId, pushApprovalEvent, setTraderStatus, useApprovalEvents, useTraders } from './traderApprovals'
@@ -150,11 +150,130 @@ const notificationLogs = [
 const notificationTypes = [...new Set(notificationLogs.map((row) => row.type))]
 
 let languages = [
-  { code: 'en', name: 'English', completion: 100, status: 'Active' },
-  { code: 'hi', name: 'Hindi', completion: 92, status: 'Active' },
-  { code: 'mr', name: 'Marathi', completion: 88, status: 'Active' },
+  { code: 'en', name: 'English', displayName: 'English', direction: 'Left to Right', completion: 100, status: 'Active' },
+  { code: 'hi', name: 'Hindi', displayName: 'हिन्दी', direction: 'Left to Right', completion: 100, status: 'Active' },
+  { code: 'mr', name: 'Marathi', displayName: 'मराठी', direction: 'Left to Right', completion: 100, status: 'Active' },
 ]
-const labelSeed = { en: { 'nav.dashboard': 'Dashboard', 'action.save': 'Save', 'action.cancel': 'Cancel', 'label.status': 'Status' }, hi: { 'nav.dashboard': 'डैशबोर्ड', 'action.save': 'सहेजें', 'action.cancel': 'रद्द करें', 'label.status': 'स्थिति' }, mr: { 'nav.dashboard': 'डॅशबोर्ड', 'action.save': 'जतन करा', 'action.cancel': 'रद्द करा', 'label.status': 'स्थिती' } }
+const translationEntries = [
+  // Navigation
+  { key: 'nav.dashboard', module: 'Navigation', en: 'Dashboard', hi: 'डैशबोर्ड', mr: 'डॅशबोर्ड' },
+  { key: 'nav.entryGate', module: 'Navigation', en: 'Entry Gate', hi: 'प्रवेश द्वार', mr: 'प्रवेश द्वार' },
+  { key: 'nav.exitGate', module: 'Navigation', en: 'Exit Gate', hi: 'निकास द्वार', mr: 'निर्गम द्वार' },
+  { key: 'nav.trader', module: 'Navigation', en: 'Trader', hi: 'व्यापारी', mr: 'व्यापारी' },
+  { key: 'nav.inspector', module: 'Navigation', en: 'Inspector', hi: 'निरीक्षक', mr: 'निरीक्षक' },
+  { key: 'nav.accountsOfficer', module: 'Navigation', en: 'Accounts Officer', hi: 'लेखा अधिकारी', mr: 'लेखा अधिकारी' },
+  { key: 'nav.management', module: 'Navigation', en: 'APMC Management', hi: 'एपीएमसी प्रबंधन', mr: 'एपीएमसी व्यवस्थापन' },
+  { key: 'nav.superAdmin', module: 'Navigation', en: 'Super Administrator', hi: 'सुपर एडमिन', mr: 'सुपर अ‍ॅडमिन' },
+  { key: 'nav.marketOperations', module: 'Navigation', en: 'Market Operations', hi: 'बाजार संचालन', mr: 'बाजार कामकाज' },
+  { key: 'nav.inspection', module: 'Navigation', en: 'Inspection', hi: 'निरीक्षण', mr: 'निरीक्षण' },
+  { key: 'nav.reports', module: 'Navigation', en: 'Reports', hi: 'रिपोर्ट', mr: 'अहवाल' },
+  { key: 'nav.notifications', module: 'Navigation', en: 'Notifications', hi: 'सूचनाएं', mr: 'सूचना' },
+  { key: 'nav.settings', module: 'Navigation', en: 'Settings', hi: 'सेटिंग्स', mr: 'सेटिंग्ज' },
+  { key: 'nav.auditCenter', module: 'Navigation', en: 'Audit Center', hi: 'ऑडिट केंद्र', mr: 'लेखापरीक्षण केंद्र' },
+  { key: 'nav.masterData', module: 'Navigation', en: 'Master Data', hi: 'मास्टर डेटा', mr: 'मास्टर डेटा' },
+  // Common / Actions
+  { key: 'action.save', module: 'Common Actions', en: 'Save', hi: 'सहेजें', mr: 'जतन करा' },
+  { key: 'action.cancel', module: 'Common Actions', en: 'Cancel', hi: 'रद्द करें', mr: 'रद्द करा' },
+  { key: 'action.edit', module: 'Common Actions', en: 'Edit', hi: 'संपादित करें', mr: 'संपादित करा' },
+  { key: 'action.delete', module: 'Common Actions', en: 'Delete', hi: 'हटाएं', mr: 'हटवा' },
+  { key: 'action.activate', module: 'Common Actions', en: 'Activate', hi: 'सक्रिय करें', mr: 'सक्रिय करा' },
+  { key: 'action.deactivate', module: 'Common Actions', en: 'Deactivate', hi: 'निष्क्रिय करें', mr: 'निष्क्रिय करा' },
+  { key: 'action.approve', module: 'Common Actions', en: 'Approve', hi: 'स्वीकृत करें', mr: 'मंजूर करा' },
+  { key: 'action.reject', module: 'Common Actions', en: 'Reject', hi: 'अस्वीकार करें', mr: 'नाकारा' },
+  { key: 'action.submit', module: 'Common Actions', en: 'Submit', hi: 'जमा करें', mr: 'सादर करा' },
+  { key: 'action.generate', module: 'Common Actions', en: 'Generate', hi: 'उत्पन्न करें', mr: 'तयार करा' },
+  { key: 'action.export', module: 'Common Actions', en: 'Export', hi: 'निर्यात करें', mr: 'निर्यात करा' },
+  { key: 'action.import', module: 'Common Actions', en: 'Import', hi: 'आयात करें', mr: 'आयात करा' },
+  { key: 'action.print', module: 'Common Actions', en: 'Print', hi: 'प्रिंट करें', mr: 'छापा' },
+  { key: 'action.search', module: 'Common Actions', en: 'Search', hi: 'खोजें', mr: 'शोधा' },
+  { key: 'action.filter', module: 'Common Actions', en: 'Filter', hi: 'फ़िल्टर', mr: 'गाळणी' },
+  { key: 'action.clearFilters', module: 'Common Actions', en: 'Clear Filters', hi: 'फ़िल्टर साफ़ करें', mr: 'गाळणी साफ करा' },
+  { key: 'action.logout', module: 'Common Actions', en: 'Logout', hi: 'लॉग आउट', mr: 'बाहेर पडा' },
+  { key: 'action.viewDetails', module: 'Common Actions', en: 'View Details', hi: 'विवरण देखें', mr: 'तपशील पहा' },
+  { key: 'action.resubmit', module: 'Common Actions', en: 'Resubmit', hi: 'पुनः सबमिट करें', mr: 'पुन्हा सादर करा' },
+  { key: 'action.requestChanges', module: 'Common Actions', en: 'Request Changes', hi: 'परिवर्तन का अनुरोध करें', mr: 'बदल विनंती करा' },
+  { key: 'common.status', module: 'Common Fields', en: 'Status', hi: 'स्थिति', mr: 'स्थिती' },
+  { key: 'common.active', module: 'Common Fields', en: 'Active', hi: 'सक्रिय', mr: 'सक्रिय' },
+  { key: 'common.inactive', module: 'Common Fields', en: 'Inactive', hi: 'निष्क्रिय', mr: 'निष्क्रिय' },
+  { key: 'common.pending', module: 'Common Fields', en: 'Pending', hi: 'लंबित', mr: 'प्रलंबित' },
+  { key: 'common.date', module: 'Common Fields', en: 'Date', hi: 'तारीख', mr: 'तारीख' },
+  { key: 'common.time', module: 'Common Fields', en: 'Time', hi: 'समय', mr: 'वेळ' },
+  { key: 'common.amount', module: 'Common Fields', en: 'Amount', hi: 'राशि', mr: 'रक्कम' },
+  { key: 'common.total', module: 'Common Fields', en: 'Total', hi: 'कुल', mr: 'एकूण' },
+  { key: 'common.remarks', module: 'Common Fields', en: 'Remarks', hi: 'टिप्पणी', mr: 'शेरा' },
+  { key: 'common.welcome', module: 'Common Fields', en: 'Welcome', hi: 'स्वागत है', mr: 'स्वागत आहे' },
+  { key: 'common.market', module: 'Common Fields', en: 'Market', hi: 'बाजार', mr: 'बाजार' },
+  { key: 'common.allStatuses', module: 'Common Fields', en: 'All Statuses', hi: 'सभी स्थितियां', mr: 'सर्व स्थिती' },
+  // Entry Gate
+  { key: 'entryGate.vehicleNumber', module: 'Entry Gate', en: 'Vehicle Number', hi: 'वाहन क्रमांक', mr: 'वाहन क्रमांक' },
+  { key: 'entryGate.driverName', module: 'Entry Gate', en: 'Driver Name', hi: 'चालक का नाम', mr: 'चालकाचे नाव' },
+  { key: 'entryGate.traderCode', module: 'Entry Gate', en: 'Trader Code', hi: 'व्यापारी कोड', mr: 'व्यापारी कोड' },
+  { key: 'entryGate.newEntry', module: 'Entry Gate', en: 'New Entry', hi: 'नई प्रविष्टि', mr: 'नवीन नोंद' },
+  { key: 'entryGate.entryLogs', module: 'Entry Gate', en: 'Entry Logs', hi: 'प्रवेश लॉग', mr: 'प्रवेश नोंदी' },
+  { key: 'entryGate.gatePass', module: 'Entry Gate', en: 'Digital Gate Pass', hi: 'डिजिटल गेट पास', mr: 'डिजिटल गेट पास' },
+  { key: 'entryGate.bags', module: 'Entry Gate', en: 'Bags', hi: 'बोरी', mr: 'गोणी' },
+  { key: 'entryGate.weight', module: 'Entry Gate', en: 'Weight', hi: 'वजन', mr: 'वजन' },
+  { key: 'entryGate.rate', module: 'Entry Gate', en: 'Rate', hi: 'दर', mr: 'दर' },
+  // Exit Gate
+  { key: 'exitGate.exitRegister', module: 'Exit Gate', en: 'Exit Register', hi: 'निकास रजिस्टर', mr: 'निर्गम नोंदवही' },
+  { key: 'exitGate.exitLogs', module: 'Exit Gate', en: 'Exit Logs', hi: 'निकास लॉग', mr: 'निर्गम नोंदी' },
+  { key: 'exitGate.purchaser', module: 'Exit Gate', en: 'Purchaser', hi: 'खरीदार', mr: 'खरेदीदार' },
+  { key: 'exitGate.billNumber', module: 'Exit Gate', en: 'Bill Number', hi: 'बिल क्रमांक', mr: 'बिल क्रमांक' },
+  { key: 'exitGate.destination', module: 'Exit Gate', en: 'Destination', hi: 'गंतव्य', mr: 'गंतव्य' },
+  // Trader
+  { key: 'trader.billing', module: 'Trader', en: 'Billing', hi: 'बिलिंग', mr: 'बिलिंग' },
+  { key: 'trader.invoice', module: 'Trader', en: 'Invoice', hi: 'चालान', mr: 'चलन' },
+  { key: 'trader.invoiceHistory', module: 'Trader', en: 'Invoice History', hi: 'चालान इतिहास', mr: 'चलन इतिहास' },
+  { key: 'trader.generateInvoice', module: 'Trader', en: 'Generate Invoice', hi: 'चालान उत्पन्न करें', mr: 'चलन तयार करा' },
+  { key: 'trader.buyerName', module: 'Trader', en: 'Buyer Name', hi: 'खरीदार का नाम', mr: 'खरेदीदाराचे नाव' },
+  { key: 'trader.quantity', module: 'Trader', en: 'Quantity', hi: 'मात्रा', mr: 'प्रमाण' },
+  { key: 'trader.saleAmount', module: 'Trader', en: 'Sale Amount', hi: 'बिक्री राशि', mr: 'विक्री रक्कम' },
+  { key: 'trader.payments', module: 'Trader', en: 'Payments', hi: 'भुगतान', mr: 'देयके' },
+  { key: 'trader.transactionHistory', module: 'Trader', en: 'Transaction History', hi: 'लेनदेन इतिहास', mr: 'व्यवहार इतिहास' },
+  // Inspector
+  { key: 'inspector.fieldVisit', module: 'Inspector', en: 'Field Visit Log', hi: 'क्षेत्र भेंट लॉग', mr: 'क्षेत्र भेट नोंद' },
+  { key: 'inspector.dailyRates', module: 'Inspector', en: 'Daily Commodity Rates', hi: 'दैनिक वस्तु दरें', mr: 'दैनिक मालाचे दर' },
+  { key: 'inspector.rateHistory', module: 'Inspector', en: 'Commodity Rate History', hi: 'वस्तु दर इतिहास', mr: 'मालाचा दर इतिहास' },
+  { key: 'inspector.inspectionCases', module: 'Inspector', en: 'Inspection Cases', hi: 'निरीक्षण मामले', mr: 'निरीक्षण प्रकरणे' },
+  { key: 'inspector.inspectionHistory', module: 'Inspector', en: 'Inspection History', hi: 'निरीक्षण इतिहास', mr: 'निरीक्षण इतिहास' },
+  { key: 'inspector.stockObserved', module: 'Inspector', en: 'Stock Observed', hi: 'निरीक्षित स्टॉक', mr: 'निरीक्षित साठा' },
+  { key: 'inspector.escalate', module: 'Inspector', en: 'Escalate', hi: 'आगे बढ़ाएं', mr: 'पुढे पाठवा' },
+  { key: 'inspector.markReviewed', module: 'Inspector', en: 'Mark Reviewed', hi: 'समीक्षित चिह्नित करें', mr: 'पुनरावलोकन झाले चिन्हांकित करा' },
+  // Accounts
+  { key: 'accounts.feeLedger', module: 'Accounts Officer', en: 'Fee Ledger', hi: 'शुल्क खाता', mr: 'शुल्क खाते' },
+  { key: 'accounts.recordExternalPayment', module: 'Accounts Officer', en: 'Record External Payment', hi: 'बाहरी भुगतान दर्ज करें', mr: 'बाह्य देयक नोंदवा' },
+  { key: 'accounts.reconciliation', module: 'Accounts Officer', en: 'Reconciliation', hi: 'सुलह', mr: 'ताळमेळ' },
+  { key: 'accounts.receiptManagement', module: 'Accounts Officer', en: 'Receipt Management', hi: 'रसीद प्रबंधन', mr: 'पावती व्यवस्थापन' },
+  { key: 'accounts.traderMaster', module: 'Accounts Officer', en: 'Trader Master', hi: 'व्यापारी मास्टर', mr: 'व्यापारी मास्टर' },
+  { key: 'accounts.monthlyClosing', module: 'Accounts Officer', en: 'Monthly Closing Report', hi: 'मासिक समापन रिपोर्ट', mr: 'मासिक समारोप अहवाल' },
+  { key: 'accounts.paymentReceived', module: 'Accounts Officer', en: 'Payment Received', hi: 'भुगतान प्राप्त हुआ', mr: 'देयक मिळाले' },
+  { key: 'accounts.outstandingAmount', module: 'Accounts Officer', en: 'Outstanding Amount', hi: 'बकाया राशि', mr: 'थकबाकी रक्कम' },
+  { key: 'accounts.marketFee', module: 'Accounts Officer', en: 'Market Fee', hi: 'बाजार शुल्क', mr: 'बाजार शुल्क' },
+  { key: 'accounts.governmentFee', module: 'Accounts Officer', en: 'Government Fee', hi: 'सरकारी शुल्क', mr: 'शासकीय शुल्क' },
+  { key: 'accounts.statementNumber', module: 'Accounts Officer', en: 'Commission Statement Number', hi: 'कमीशन विवरण क्रमांक', mr: 'कमिशन विवरण क्रमांक' },
+  { key: 'accounts.commission', module: 'Accounts Officer', en: 'Commission', hi: 'कमीशन', mr: 'कमिशन' },
+  { key: 'accounts.receipt', module: 'Accounts Officer', en: 'Receipt', hi: 'रसीद', mr: 'पावती' },
+  // Management
+  { key: 'management.traderApproval', module: 'Management', en: 'Trader Approval', hi: 'व्यापारी स्वीकृति', mr: 'व्यापारी मंजुरी' },
+  { key: 'management.traderMonitoring', module: 'Management', en: 'Trader Monitoring', hi: 'व्यापारी निगरानी', mr: 'व्यापारी देखरेख' },
+  { key: 'management.inspectionMonitoring', module: 'Management', en: 'Inspection Monitoring', hi: 'निरीक्षण निगरानी', mr: 'निरीक्षण देखरेख' },
+  { key: 'management.financialMonitoring', module: 'Management', en: 'Financial Monitoring', hi: 'वित्तीय निगरानी', mr: 'आर्थिक देखरेख' },
+  { key: 'management.circulars', module: 'Management', en: 'Circulars & Announcements', hi: 'परिपत्र और घोषणाएं', mr: 'परिपत्रके व घोषणा' },
+  // Super Admin
+  { key: 'superAdmin.commodityMaster', module: 'Super Admin', en: 'Commodity Master', hi: 'वस्तु मास्टर', mr: 'माल मास्टर' },
+  { key: 'superAdmin.vehicleType', module: 'Super Admin', en: 'Vehicle Type', hi: 'वाहन प्रकार', mr: 'वाहन प्रकार' },
+  { key: 'superAdmin.traderCategories', module: 'Super Admin', en: 'Trader Categories', hi: 'व्यापारी श्रेणियां', mr: 'व्यापारी श्रेणी' },
+  { key: 'superAdmin.paymentModes', module: 'Super Admin', en: 'Payment Modes', hi: 'भुगतान मोड', mr: 'देयक पद्धती' },
+  { key: 'superAdmin.userManagement', module: 'Super Admin', en: 'User & Role Management', hi: 'उपयोगकर्ता एवं भूमिका प्रबंधन', mr: 'वापरकर्ता व भूमिका व्यवस्थापन' },
+  { key: 'superAdmin.workflowConfiguration', module: 'Super Admin', en: 'Workflow Configuration', hi: 'कार्यप्रवाह विन्यास', mr: 'कार्यप्रवाह संरचना' },
+  { key: 'superAdmin.notificationLogs', module: 'Super Admin', en: 'Notification Logs', hi: 'सूचना लॉग', mr: 'सूचना नोंदी' },
+  { key: 'superAdmin.backup', module: 'Super Admin', en: 'Backup', hi: 'बैकअप', mr: 'बॅकअप' },
+  { key: 'superAdmin.restore', module: 'Super Admin', en: 'Restore', hi: 'पुनर्स्थापित करें', mr: 'पुनर्स्थापित करा' },
+  { key: 'superAdmin.license', module: 'Super Admin', en: 'License Management', hi: 'लाइसेंस प्रबंधन', mr: 'परवाना व्यवस्थापन' },
+]
+const labelSeed = translationEntries.reduce((acc, row) => { acc.en[row.key] = row.en; acc.hi[row.key] = row.hi; acc.mr[row.key] = row.mr; return acc }, { en: {}, hi: {}, mr: {} })
+const translationModules = [...new Set(translationEntries.map((row) => row.module))]
+const LABELS_PER_PAGE = 20
 
 const integrations = [
   { id: 'INT-1', name: 'ICICI Payment Gateway', category: 'Payment', health: 'Healthy', latency: '210 ms', lastSync: '06 Aug 2026, 11:05 AM', webhook: 'Active', apiKey: 'icic_live_••••••••4f2a' },
@@ -202,6 +321,10 @@ function Status({ children }) {
   return <span className="status" style={tone}>{children}</span>
 }
 function Field({ label, value, onChange, type = 'text', options, full = false, readOnly = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span>{options ? <select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select> : <input type={type} value={value} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>}</label> }
+function Toast({ message, onClose }) {
+  useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer) }, [message])
+  return <div className="success-banner"><CheckCircle2 size={19}/><span style={{ flex: 1 }}>{message}</span><button onClick={onClose} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0 }}><X size={16}/></button></div>
+}
 function ConfigCard({ icon: Icon, title, note, status, onEdit }) { return <article className="panel" style={{ display: 'grid', gap: '.6rem' }}><div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '.6rem' }}><div style={{ display: 'flex', gap: '.6rem', alignItems: 'flex-start' }}><Icon size={19} style={{ color: '#15716e', marginTop: '.15rem' }}/><div><strong style={{ display: 'block', color: '#28484e', fontSize: '.88rem' }}>{title}</strong><span style={{ fontSize: '.76rem', color: '#718384' }}>{note}</span></div></div><Status>{status}</Status></div><button className="button secondary" style={{ justifySelf: 'start' }} onClick={onEdit}>Configure</button></article> }
 function ScrollModal({ title, eyebrow, subtitle, close, children, actions, maxWidth = '760px' }) {
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth }}><button className="modal-close" onClick={close}><X size={19}/></button>
@@ -277,6 +400,13 @@ export function SuperAdminDashboard() {
 /* 2. Master Data Management (generic, reused across all six masters)     */
 /* ---------------------------------------------------------------------- */
 
+function exportRowsAsCsv(rows, fields, filename) {
+  const header = fields.map((f) => f.label).join(',')
+  const body = rows.map((row) => fields.map((f) => `"${String(row[f.key] ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+  const file = new Blob([`${header}\n${body}`], { type: 'text/csv' })
+  const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = filename; link.click(); URL.revokeObjectURL(link.href)
+}
+
 function MasterDataPanel({ configKey }) {
   const config = masterConfigs[configKey]
   const [rows, setRows] = useState(config.seed)
@@ -284,23 +414,31 @@ function MasterDataPanel({ configKey }) {
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [editing, setEditing] = useState(null)
   const [historyRow, setHistoryRow] = useState(null)
+  const [toast, setToast] = useState('')
   const filtered = rows.filter((row) => config.fields.some((f) => String(row[f.key] || '').toLowerCase().includes(search.toLowerCase())) && (statusFilter === 'All Statuses' || row.status === statusFilter))
-  const toggleStatus = (row) => { setRows((current) => current.map((r) => r.id === row.id ? { ...r, status: r.status === 'Active' ? 'Inactive' : 'Active' } : r)); pushAudit({ module: config.title, action: `${config.singular} ${row.status === 'Active' ? 'Deactivated' : 'Activated'}`, oldValue: row.status, newValue: row.status === 'Active' ? 'Inactive' : 'Active', market: 'APMC Vashi Main Market', remarks: row[config.fields[0].key] }) }
+  const toggleStatus = (row) => {
+    const nextStatus = row.status === 'Active' ? 'Inactive' : 'Active'
+    setRows((current) => current.map((r) => r.id === row.id ? { ...r, status: nextStatus } : r))
+    pushAudit({ module: config.title, action: `${config.singular} ${nextStatus === 'Active' ? 'Activated' : 'Deactivated'}`, oldValue: row.status, newValue: nextStatus, market: 'APMC Vashi Main Market', remarks: row[config.fields[0].key] })
+    setToast(`${row[config.fields[0].key]} ${nextStatus === 'Active' ? 'activated' : 'deactivated'} successfully.`)
+  }
   const openNew = () => setEditing({ isNew: true, values: Object.fromEntries(config.fields.map((f) => [f.key, f.options ? f.options[0] : ''])) })
   const openEdit = (row) => setEditing({ isNew: false, id: row.id, values: Object.fromEntries(config.fields.map((f) => [f.key, row[f.key]])) })
   const save = () => {
-    if (editing.isNew) { const row = makeMasterRow(editing.values); setRows((current) => [row, ...current]); pushAudit({ module: config.title, action: `${config.singular} Created`, oldValue: '—', newValue: editing.values[config.fields[0].key], market: 'APMC Vashi Main Market', remarks: `New ${config.singular.toLowerCase()} added.` }) }
-    else { setRows((current) => current.map((r) => r.id === editing.id ? { ...r, ...editing.values } : r)); pushAudit({ module: config.title, action: `${config.singular} Updated`, oldValue: editing.id, newValue: editing.values[config.fields[0].key], market: 'APMC Vashi Main Market', remarks: `Details updated.` }) }
+    if (editing.isNew) { const row = makeMasterRow(editing.values); setRows((current) => [row, ...current]); pushAudit({ module: config.title, action: `${config.singular} Created`, oldValue: '—', newValue: editing.values[config.fields[0].key], market: 'APMC Vashi Main Market', remarks: `New ${config.singular.toLowerCase()} added.` }); setToast(`${config.singular} added successfully.`) }
+    else { setRows((current) => current.map((r) => r.id === editing.id ? { ...r, ...editing.values } : r)); pushAudit({ module: config.title, action: `${config.singular} Updated`, oldValue: editing.id, newValue: editing.values[config.fields[0].key], market: 'APMC Vashi Main Market', remarks: `Details updated.` }); setToast(`${config.singular} updated successfully.`) }
     setEditing(null)
   }
+  const exportData = () => { exportRowsAsCsv(filtered, config.fields, `${configKey}-master.csv`); setToast(`${config.title} exported successfully.`) }
   return <section>
     <Head title={config.title} description={`Master reference data used across Entry Gate, Exit Gate, Trader, Inspector, Accounts Officer and Management. Deactivating hides it from new entries without affecting past transactions.`}><button className="button primary" onClick={openNew}><config.icon size={16}/> Add {config.singular}</button></Head>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
       <div className="filters">
         <label className="filter-search"><Search size={17}/><input placeholder={`Search ${config.title.toLowerCase()}`} value={search} onChange={(event) => setSearch(event.target.value)}/></label>
         <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option></select></label>
         <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
-        <button className="button secondary"><Download size={16}/> Export</button>
+        <button className="button secondary" onClick={exportData}><Download size={16}/> Export</button>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr>{config.fields.map((f) => <th key={f.key}>{f.label}</th>)}<th>Used In Transactions</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}>{config.fields.map((f) => <td key={f.key}>{row[f.key]}</td>)}<td>{row.usedInTransactions ? 'Yes' : 'No'}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title={row.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(row)}>{row.status === 'Active' ? <Lock size={15}/> : <Unlock size={15}/>}</button><button title="Audit History" onClick={() => setHistoryRow(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {rows.length} records</span></div>
@@ -354,15 +492,16 @@ export function CommodityMaster() {
     pushAudit({ module: 'Commodity Master', action: `Commodity ${updated.status === 'Active' ? 'Activated' : 'Deactivated'}`, oldValue: row.status, newValue: updated.status, market: 'APMC Vashi Main Market', remarks: row.name })
     setToast(`${row.name} ${updated.status === 'Active' ? 'activated' : 'deactivated'}.`)
   }
+  const exportCommodities = () => { exportRowsAsCsv(filtered, [{ key: 'name', label: 'Commodity Name' }, { key: 'category', label: 'Category' }, { key: 'unit', label: 'Default Unit' }, { key: 'status', label: 'Status' }], 'commodity-master.csv'); setToast('Commodity Master exported successfully.') }
   return <section>
     <Head title="Commodity Master" description="Master reference data used across Entry Gate, Exit Gate, Inspector, Trader and Reports. New commodities are instantly available for selection portal-wide."><button className="button primary" onClick={openNew}><Package size={16}/> Add Commodity</button></Head>
-    {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
       <div className="filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search commodity" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
         <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option></select></label>
         <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
-        <button className="button secondary"><Download size={16}/> Export</button>
+        <button className="button secondary" onClick={exportCommodities}><Download size={16}/> Export</button>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity Name</th><th>Category</th><th>Default Unit</th><th>Used In Transactions</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.category}</td><td>{row.unit}</td><td>{row.usedInTransactions ? 'Yes' : 'No'}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title={row.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(row)}>{row.status === 'Active' ? <Lock size={15}/> : <Unlock size={15}/>}</button><button title="Audit History" onClick={() => setHistoryRow(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {commodities.length} records</span></div>
@@ -418,15 +557,16 @@ export function TraderManagementAdmin() {
   const setStatus = (row, status, remark) => { setTraderStatus(row.id, status); pushAudit({ module: 'Trader Management', action: remark, oldValue: row.status, newValue: status, market: row.market, remarks: row.name }) }
   const resubmit = (row) => { setTraderStatus(row.id, 'Pending Approval', { remarks: '' }); pushAudit({ module: 'Trader Management', action: 'Application Resubmitted', oldValue: 'Changes Requested', newValue: 'Pending Approval', market: row.market, remarks: `${row.name} resubmitted for Management review.` }); setMessage(`${row.name} resubmitted for Management approval.`) }
   const activateLogin = (row) => { const userLogin = `${row.name.split(' ')[0].toLowerCase()}.trader`; setTraderStatus(row.id, 'Active', { userLogin }); pushAudit({ module: 'Trader Management', action: 'Login Activated', oldValue: 'Approved by Management', newValue: 'Active', market: row.market, remarks: `${row.name} credentials issued.` }); setMessage(`Login activated for ${row.name}. Trader will receive portal credentials.`) }
+  const exportTraders = () => { exportRowsAsCsv(filtered, [{ key: 'name', label: 'Trader' }, { key: 'license', label: 'License' }, { key: 'market', label: 'Market' }, { key: 'category', label: 'Category' }, { key: 'status', label: 'Status' }], 'trader-management.csv'); setMessage('Trader Management exported successfully.') }
   return <section>
     <Head title="Trader Management" description="Super Admin owns all trader master records. Management may only Approve, Reject, or Request Changes."><button className="button primary" onClick={() => setCreating(true)}><Users size={16}/> Add Trader</button></Head>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <article className="panel">
       <div className="filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search trader, license or GSTIN" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
         <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option><option>Pending Approval</option><option>Approved by Management</option><option>Changes Requested</option><option>Rejected</option></select></label>
         <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
-        <button className="button secondary"><Download size={16}/> Export</button>
+        <button className="button secondary" onClick={exportTraders}><Download size={16}/> Export</button>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License</th><th>Market</th><th>Category</th><th>Status</th><th>User Login</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.license}</td><td>{row.market}</td><td>{row.category}</td><td><Status>{row.status}</Status></td><td>{row.userLogin}</td><td className="table-actions">
         <button title="View Profile" onClick={() => setProfile(row)}><Eye size={15}/></button>
@@ -486,7 +626,7 @@ export function FeeConfiguration() {
   const active = versions.find((row) => row.status === 'Active')
   return <section>
     <Head title="Fee & Commission Configuration" description="Statutory market fee, government fee and entry pass fee, versioned by effective date."><button className="button primary" onClick={() => setCreating(true)}><Percent size={16}/> New Fee Version</button></Head>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     {active && <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Active Market Fee" value={`${active.marketFee}%`} note={`Since ${active.effectiveFrom}`}/>
       <Kpi label="Active Government Fee" value={`${active.governmentFee}%`} note={`Since ${active.effectiveFrom}`}/>
@@ -553,7 +693,7 @@ export function UserRoleManagement() {
   }
   return <section>
     <Head title="User & Role Management" description="Manage all portal users across every role."><button className="button primary" onClick={openNew}><UserCog size={16}/> Add User</button></Head>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <article className="panel">
       <div className="filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search user" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
@@ -654,18 +794,31 @@ export function NotificationLogs() {
 /* 8. Language Management                                                 */
 /* ---------------------------------------------------------------------- */
 
+const emptyLanguageForm = () => ({ name: '', code: '', displayName: '', direction: 'Left to Right', active: true })
+
 export function LanguageManagement() {
   const [rows, setRows] = useState(languages)
   const [editingLang, setEditingLang] = useState(null)
   const [labels, setLabels] = useState({})
+  const [labelSearch, setLabelSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [previewLang, setPreviewLang] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState(emptyLanguageForm())
+  const [errors, setErrors] = useState({})
   const [toast, setToast] = useState('')
-  const openEdit = (row) => { setEditingLang(row); setLabels({ ...labelSeed[row.code] }) }
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const openEdit = (row) => { setEditingLang(row); setLabels({ ...(labelSeed[row.code] || {}) }); setLabelSearch(''); setPage(1) }
+  const filteredEntries = translationEntries.filter((entry) => `${entry.key} ${entry.en} ${entry.module}`.toLowerCase().includes(labelSearch.toLowerCase()))
+  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / LABELS_PER_PAGE))
+  const pageEntries = filteredEntries.slice((page - 1) * LABELS_PER_PAGE, page * LABELS_PER_PAGE)
   const saveLabels = () => {
-    languages = languages.map((row) => row.id === editingLang.id || row.code === editingLang.code ? { ...row, completion: 100 } : row)
+    labelSeed[editingLang.code] = { ...(labelSeed[editingLang.code] || {}), ...labels }
+    const filled = translationEntries.filter((entry) => (labelSeed[editingLang.code][entry.key] || '').trim()).length
+    languages = languages.map((row) => row.code === editingLang.code ? { ...row, completion: Math.round((filled / translationEntries.length) * 100) } : row)
     setRows(languages)
     pushAudit({ module: 'Language Management', action: 'Labels Updated', oldValue: '—', newValue: editingLang.name, market: '—', remarks: `Translation labels updated for ${editingLang.name}.` })
-    setToast(`Labels saved successfully for ${editingLang.name}.`)
+    setToast('Translation updated successfully.')
     setEditingLang(null)
   }
   const triggerImport = (row) => {
@@ -682,20 +835,54 @@ export function LanguageManagement() {
     const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.code}-translations.json`; link.click(); URL.revokeObjectURL(link.href)
     setToast(`Translation file exported for ${row.name}.`)
   }
+  const openNewLanguage = () => { setForm(emptyLanguageForm()); setErrors({}); setCreating(true) }
+  const validateLanguage = () => {
+    const next = {}
+    if (!form.name.trim()) next.name = 'Enter a language name.'
+    if (!form.code.trim()) next.code = 'Enter a language code.'
+    else if (languages.some((row) => row.code === form.code.trim().toLowerCase())) next.code = 'This language code already exists.'
+    if (!form.displayName.trim()) next.displayName = 'Enter a display name.'
+    return next
+  }
+  const createLanguage = () => {
+    const next = validateLanguage(); setErrors(next); if (Object.keys(next).length) return
+    const code = form.code.trim().toLowerCase()
+    const row = { code, name: form.name.trim(), displayName: form.displayName.trim(), direction: form.direction, completion: 0, status: form.active ? 'Active' : 'Inactive' }
+    languages = [...languages, row]; setRows(languages)
+    labelSeed[code] = Object.fromEntries(translationEntries.map((entry) => [entry.key, '']))
+    pushAudit({ module: 'Language Management', action: 'Language Added', oldValue: '—', newValue: row.name, market: '—', remarks: `${row.name} (${code.toUpperCase()}) added to the portal.` })
+    setToast('Language added successfully.')
+    setCreating(false)
+  }
   return <section>
-    <Head title="Language Management" description="Manage portal translations for English, Hindi and Marathi."/>
-    {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
+    <Head title="Language Management" description="Manage portal translations across every module."><button className="button primary" onClick={openNewLanguage}><Globe2 size={16}/> Add Language</button></Head>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit Labels" onClick={() => openEdit(row)}>Edit Labels</button><button title="Import" onClick={() => triggerImport(row)}>Import</button><button title="Export" onClick={() => exportLang(row)}><Download size={15}/></button><button title="Preview" onClick={() => setPreviewLang(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Direction</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.direction || 'Left to Right'}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit Labels" onClick={() => openEdit(row)}>Edit Labels</button><button title="Import" onClick={() => triggerImport(row)}>Import</button><button title="Export" onClick={() => exportLang(row)}><Download size={15}/></button><button title="Preview" onClick={() => setPreviewLang(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
-    {editingLang && <ScrollModal eyebrow="APMC SUPER ADMIN · LANGUAGE MANAGEMENT" title={`Edit Labels — ${editingLang.name}`} subtitle="Update portal translation strings for this language." close={() => setEditingLang(null)} actions={<><button className="button secondary" onClick={() => setEditingLang(null)}>Cancel</button><button className="button primary" onClick={saveLabels}>Save</button></>}>
-      <div className="form-grid">{Object.entries(labels).map(([key, value]) => <Field key={key} label={key} value={value} onChange={(next) => setLabels((current) => ({ ...current, [key]: next }))}/>)}</div>
+    {editingLang && <ScrollModal eyebrow="APMC SUPER ADMIN · LANGUAGE MANAGEMENT" title={`Edit Labels — ${editingLang.name}`} subtitle={`${translationEntries.length} portal labels across ${translationModules.length} modules`} close={() => setEditingLang(null)} actions={<><button className="button secondary" onClick={() => setEditingLang(null)}>Cancel</button><button className="button primary" onClick={saveLabels}>Save</button></>}>
+      <label className="filter-search" style={{ width: '100%' }}><Search size={17}/><input placeholder="Search translation keys, English text or module" value={labelSearch} onChange={(event) => { setLabelSearch(event.target.value); setPage(1) }}/></label>
+      <div className="form-grid">{pageEntries.map((entry) => <Field key={entry.key} label={`${entry.en} · ${entry.module}`} value={labels[entry.key] ?? ''} onChange={(next) => setLabels((current) => ({ ...current, [entry.key]: next }))}/>)}</div>
+      {pageEntries.length === 0 && <p className="muted">No translation keys match "{labelSearch}".</p>}
+      <div className="pagination">
+        <span>Showing {pageEntries.length ? (page - 1) * LABELS_PER_PAGE + 1 : 0}–{(page - 1) * LABELS_PER_PAGE + pageEntries.length} of {filteredEntries.length} labels</span>
+        <div><button disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button><button className="current">{page} / {totalPages}</button><button disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Next</button></div>
+      </div>
     </ScrollModal>}
     {previewLang && <ScrollModal eyebrow="LANGUAGE PREVIEW" title={`${previewLang.name} Interface Preview`} subtitle="Sample of translated portal labels" close={() => setPreviewLang(null)}>
-      <div className="read-only"><span>{labelSeed.en['nav.dashboard']}</span><strong>{labelSeed[previewLang.code]['nav.dashboard']}</strong></div>
-      <div className="read-only"><span>{labelSeed.en['action.save']}</span><strong>{labelSeed[previewLang.code]['action.save']}</strong></div>
-      <div className="read-only"><span>{labelSeed.en['action.cancel']}</span><strong>{labelSeed[previewLang.code]['action.cancel']}</strong></div>
-      <div className="read-only"><span>{labelSeed.en['label.status']}</span><strong>{labelSeed[previewLang.code]['label.status']}</strong></div>
+      {translationEntries.slice(0, 12).map((entry) => <div className="read-only" key={entry.key}><span>{entry.en}</span><strong>{(labelSeed[previewLang.code] || {})[entry.key] || <em>Not translated</em>}</strong></div>)}
+    </ScrollModal>}
+    {creating && <ScrollModal eyebrow="APMC SUPER ADMIN · ADD LANGUAGE" title="Add Language" subtitle="New languages start at 0% translation completion." close={() => setCreating(false)} actions={<><button className="button secondary" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" onClick={createLanguage}>Save</button></>}>
+      <div className="form-grid">
+        <Field label="Language Name *" value={form.name} onChange={(value) => update({ name: value })}/>
+        {errors.name && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.name}</small>}
+        <Field label="Language Code *" value={form.code} onChange={(value) => update({ code: value })}/>
+        {errors.code && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.code}</small>}
+        <Field label="Display Name *" value={form.displayName} onChange={(value) => update({ displayName: value })}/>
+        {errors.displayName && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.displayName}</small>}
+        <Field label="Direction" value={form.direction} options={['Left to Right', 'Right to Left']} onChange={(value) => update({ direction: value })}/>
+        <Field label="Active" value={form.active ? 'Active' : 'Inactive'} options={['Active', 'Inactive']} onChange={(value) => update({ active: value === 'Active' })}/>
+      </div>
     </ScrollModal>}
   </section>
 }
@@ -708,12 +895,15 @@ const auditModules = [...new Set(auditRows.map((row) => row.module))]
 
 export function AuditCenter() {
   const [filters, setFilters] = useState({ date: '', user: 'All Users', module: 'All Modules', status: 'All Statuses', search: '' })
+  const [toast, setToast] = useState('')
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = auditRows.filter((row) => (!filters.date || row.timestamp.startsWith(filters.date)) && (filters.user === 'All Users' || row.user === filters.user) && (filters.module === 'All Modules' || row.module === filters.module) && (filters.status === 'All Statuses' || row.status === filters.status) && `${row.action} ${row.remarks}`.toLowerCase().includes(filters.search.toLowerCase()))
   const clear = () => setFilters({ date: '', user: 'All Users', module: 'All Modules', status: 'All Statuses', search: '' })
   const uniqueUsers = [...new Set(auditRows.map((row) => row.user))]
+  const exportAudit = () => { exportRowsAsCsv(filtered, [{ key: 'timestamp', label: 'Timestamp' }, { key: 'user', label: 'User' }, { key: 'module', label: 'Module' }, { key: 'action', label: 'Action' }, { key: 'status', label: 'Status' }, { key: 'remarks', label: 'Remarks' }], 'audit-center.csv'); setToast('Audit log exported successfully.') }
   return <section>
-    <Head title="Audit Center" description="One complete, immutable audit log across the entire portal."><button className="button secondary"><Download size={16}/> Export</button></Head>
+    <Head title="Audit Center" description="One complete, immutable audit log across the entire portal."><button className="button secondary" onClick={exportAudit}><Download size={16}/> Export</button></Head>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
       <div className="filters extended-filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search action or remarks" value={filters.search} onChange={(event) => change('search', event.target.value)}/></label>
@@ -738,9 +928,11 @@ const systemReportTypes = [['user', 'User Report'], ['role', 'Role Report'], ['c
 export function SystemReports() {
   const commodities = useMasterCommodities()
   const [report, setReport] = useState('user')
-  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href) }
+  const [toast, setToast] = useState('')
+  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href); setToast(`${systemReportTypes.find(([key]) => key === report)[1]} exported as ${format.toUpperCase()}.`) }
   return <section>
     <Head title="System Reports" description="Administrative reports only — no business/financial dashboards."><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> PDF</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Excel</button><button className="button secondary" onClick={() => exportFile('csv')}><Download size={16}/> CSV</button></Head>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
       <div className="filters">{systemReportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>
       {report === 'user' && <div className="table-wrap"><table className="data-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last Login</th></tr></thead><tbody>{users.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.role}</td><td><Status>{row.status}</Status></td><td>{row.lastLogin}</td></tr>)}</tbody></table></div>}
@@ -797,7 +989,7 @@ export function BackupRecovery() {
   }
   return <section>
     <Head title="Backup & Recovery" description="Scheduled and manual backups, retention and restore."><button className="button primary" onClick={runBackup}><Database size={16}/> Run Manual Backup</button></Head>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
       <Kpi label="Last Backup Status" value="Success" note={rows[0]?.date}/>
       <Kpi label="Retention Policy" value="30 Days" note="Rolling daily backups"/>
@@ -817,20 +1009,27 @@ export function BackupRecovery() {
 /* 13. System Settings                                                    */
 /* ---------------------------------------------------------------------- */
 
+const monthOptions = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
 export function SystemSettings() {
-  const [form, setForm] = useState({ portalName: 'APMC Digital Mandi', timezone: 'Asia/Kolkata (IST)', currency: 'INR (₹)', financialYear: 'April – March', sessionTimeout: '20', minPasswordLength: '8', mfa: 'Enabled' })
+  const [form, setForm] = useState({ portalName: 'APMC Digital Mandi', timezone: 'Asia/Kolkata (IST)', currency: 'INR (₹)', financialYear: 'April – March', customStartMonth: 'May', customEndMonth: 'April', sessionTimeout: '20', minPasswordLength: '8', mfa: 'Enabled' })
   const [message, setMessage] = useState('')
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const save = () => { pushAudit({ module: 'System Settings', action: 'Settings Updated', oldValue: '—', newValue: '—', market: '—', remarks: 'Portal configuration saved.' }); setMessage('System settings saved successfully.') }
+  const activeFinancialYear = form.financialYear === 'Custom Financial Year' ? `${form.customStartMonth} – ${form.customEndMonth}` : form.financialYear
+  const save = () => { pushAudit({ module: 'System Settings', action: 'Settings Updated', oldValue: '—', newValue: activeFinancialYear, market: '—', remarks: 'Portal configuration saved.' }); setMessage('System Settings updated successfully.') }
   return <section>
     <Head title="System Settings" description="Portal branding, localization and security configuration."/>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <section className="ops-section">
       <div className="form-grid">
         <Field label="Portal Name" value={form.portalName} onChange={(value) => update({ portalName: value })}/>
         <Field label="Timezone" value={form.timezone} readOnly/>
         <Field label="Currency" value={form.currency} readOnly/>
         <Field label="Financial Year" value={form.financialYear} options={['April – March', 'January – December', 'Custom Financial Year']} onChange={(value) => update({ financialYear: value })}/>
+        {form.financialYear === 'Custom Financial Year' && <>
+          <Field label="Financial Year Start (Month)" value={form.customStartMonth} options={monthOptions} onChange={(value) => update({ customStartMonth: value })}/>
+          <Field label="Financial Year End (Month)" value={form.customEndMonth} options={monthOptions} onChange={(value) => update({ customEndMonth: value })}/>
+        </>}
         <Field label="Session Timeout (minutes)" type="number" value={form.sessionTimeout} onChange={(value) => update({ sessionTimeout: value })}/>
         <Field label="Minimum Password Length" type="number" value={form.minPasswordLength} onChange={(value) => update({ minPasswordLength: value })}/>
         <Field label="Multi-factor Authentication" value={form.mfa} options={['Enabled', 'Disabled']} onChange={(value) => update({ mfa: value })}/>
@@ -864,7 +1063,7 @@ export function SystemAnnouncements() {
   }
   return <section>
     <Head title="Announcements" description="System-wide notices — market holidays, maintenance windows and emergency alerts."/>
-    {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
+    {message && <Toast message={message} onClose={() => setMessage('')}/>}
     <section className="ops-section">
       <div className="form-grid">
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Title *</span><input value={form.title} onChange={(event) => update({ title: event.target.value })} placeholder="Scheduled Maintenance Window"/>{errors.title && <small className="field-error">{errors.title}</small>}</label>
