@@ -308,7 +308,7 @@ export function ManualPaymentEntry() {
           <Field label="Commission Statement" value={`${selected.statementNumber} · ${selected.month}`} readOnly full/>
         </> : <>
           <label className="field" style={{ gridColumn: '1 / -1' }}><span>Trader *</span><select value={selectedTrader} onChange={(event) => changeTrader(event.target.value)}>{traderNames.map((name) => <option key={name}>{name}</option>)}</select>{errors.trader && <small className="field-error">{errors.trader}</small>}</label>
-          <label className="field" style={{ gridColumn: '1 / -1' }}><span>Commission Statement *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{traderStatements.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.statementNumber} · {row.month} · Outstanding {money(row.outstanding)}</option>)}</select></label>
+          <label className="field" style={{ gridColumn: '1 / -1' }}><span>Commission Statement *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{traderStatements.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.statementNumber}</option>)}</select></label>
         </>)}
         {selected && <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly full/>}
         <Field label="Payment Amount *" type="number" value={amount} onChange={setAmount} error={errors.amount} placeholder="10400"/>
