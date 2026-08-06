@@ -14,12 +14,20 @@ export const managementOperationsNav = [
 
 const currentManager = { name: 'Anjali Rane', title: 'Market Secretary' }
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
-const palette = { teal: '#0f6d78', gold: '#d9b657', red: '#a4402c', blue: '#29647a' }
+const pct = (value) => `${value.toFixed(1)}%`
+const palette = {
+  revenue: '#4f8fd1', commission: '#3fa876', outstanding: '#e2933f', escalated: '#d97a72', completed: '#3fa876', pending: '#d1a23e',
+  teal: '#0f6d78', gold: '#d9b657', red: '#a4402c', blue: '#29647a',
+  attentionBg: '#fdecea', attentionBorder: '#f2c6bd', warningBg: '#fff6e5', warningBorder: '#f0d99a',
+}
 
 /* ---------------------------------------------------------------------- */
-/* Self-contained mock aggregates, consistent with figures established in */
-/* Trader / Inspector / Accounts phases for narrative continuity — not a  */
-/* live read of those modules (not authorized to modify those files).    */
+/* Single-source mock dataset. Every screen in this module reads from     */
+/* these same objects — no page redefines a trader's sales / outstanding  */
+/* / status independently, so figures always match across the module.    */
+/* Self-contained (not a live read of Trader/Inspector/Accounts — that    */
+/* cross-module wiring was not authorized), but kept numerically          */
+/* consistent with the figures already established there.                */
 /* ---------------------------------------------------------------------- */
 
 const traderBase = [
@@ -30,11 +38,11 @@ const traderBase = [
   { name: 'Sindhu Spice Traders', license: 'APMC/SP/2021/063', shop: 'Shop A-206', mobile: '98111 22334', gstin: '27AAFCS7890K1Z1', category: 'Licensed Trader · Spices' },
 ]
 const traderFinance = {
-  'Shree Ganesh Dry Fruits': { statementNumber: 'CS-2026-9001', sales: 1576800, commission: 19710, outstanding: 19710, status: 'Pending' },
-  'Vardhman Spices': { statementNumber: 'CS-2026-9002', sales: 850000, commission: 10375, outstanding: 0, status: 'Paid' },
-  'Mahalaxmi Foods': { statementNumber: 'CS-2026-9003', sales: 620000, commission: 7750, outstanding: 4750, status: 'Partial' },
-  'Konkan Cashew House': { statementNumber: 'CS-2026-9004', sales: 310000, commission: 3875, outstanding: 3875, status: 'Pending' },
-  'Sindhu Spice Traders': { statementNumber: 'CS-2026-9005', sales: 176000, commission: 2200, outstanding: 0, status: 'Paid' },
+  'Shree Ganesh Dry Fruits': { statementNumber: 'CS-2026-9001', sales: 1576800, localPurchase: 0, commission: 19710, outstanding: 19710, status: 'Pending', lastPayment: '25 Jul 2026' },
+  'Vardhman Spices': { statementNumber: 'CS-2026-9002', sales: 850000, localPurchase: 20000, commission: 10375, outstanding: 0, status: 'Paid', lastPayment: '06 Aug 2026' },
+  'Mahalaxmi Foods': { statementNumber: 'CS-2026-9003', sales: 620000, localPurchase: 0, commission: 7750, outstanding: 4750, status: 'Partial', lastPayment: '05 Aug 2026' },
+  'Konkan Cashew House': { statementNumber: 'CS-2026-9004', sales: 310000, localPurchase: 0, commission: 3875, outstanding: 3875, status: 'Pending', lastPayment: '—' },
+  'Sindhu Spice Traders': { statementNumber: 'CS-2026-9005', sales: 176000, localPurchase: 0, commission: 2200, outstanding: 0, status: 'Paid', lastPayment: '06 Aug 2026' },
 }
 const traderGateHistory = {
   'Shree Ganesh Dry Fruits': [{ dmt: 'DMT-2026-00481', vehicle: 'MH 43 BK 7812', commodity: 'Cashew W320', gate: 'GATE-02', date: '05 Aug 2026, 09:42 AM' }],
@@ -72,10 +80,14 @@ const traderCommoditySummary = {
   'Sindhu Spice Traders': [{ commodity: 'Black Pepper', quantity: '410 Kg', value: 176000 }],
 }
 const traderFlags = {
-  'Shree Ganesh Dry Fruits': ['Large outstanding balance', 'Frequent invoice cancellation case open'],
-  'Mahalaxmi Foods': ['Partial payment overdue', 'Suspicious billing pattern flagged'],
-  'Konkan Cashew House': ['Outstanding balance pending', 'Prior random inspection case'],
+  'Shree Ganesh Dry Fruits': { reasons: ['Large outstanding balance', 'Frequent invoice cancellation case open'] },
+  'Mahalaxmi Foods': { reasons: ['Partial payment overdue', 'Suspicious billing pattern flagged'] },
+  'Konkan Cashew House': { reasons: ['Outstanding balance pending', 'Prior random inspection case'] },
 }
+const topTraders = Object.entries(traderFinance).map(([name, fin]) => ({ name, ...fin })).sort((a, b) => b.sales - a.sales)
+const highAttentionTraders = Object.entries(traderFlags).map(([name, flag]) => ({ name, reasons: flag.reasons, caseCount: flag.reasons.length, outstanding: traderFinance[name].outstanding, status: traderFinance[name].status }))
+
+const todaySnapshot = { dateKey: '2026-08-06', entryVehicles: 3, exitVehicles: 2, transactions: 14, revenue: 715800, commissionCollected: 12600, receiptsGenerated: 2 }
 
 const monthlyTrend = [
   { month: 'Mar 2026', revenue: 2150000, commission: 26875, outstanding: 8200 },
@@ -85,37 +97,70 @@ const monthlyTrend = [
   { month: 'Jul 2026', revenue: 3340000, commission: 41750, outstanding: 7400 },
   { month: 'Aug 2026', revenue: 3532800, commission: 43910, outstanding: 28335 },
 ]
+const currentMonth = monthlyTrend[monthlyTrend.length - 1]
+const previousMonth = monthlyTrend[monthlyTrend.length - 2]
+
 const commodityData = [
-  { label: 'Cashew', value: 986000 }, { label: 'Black Pepper', value: 742000 }, { label: 'Turmeric', value: 415000 }, { label: 'Cardamom', value: 268000 }, { label: 'Almonds', value: 861000 },
+  { label: 'Cashew', value: 986000, transactions: 18, avgRate: 820, unit: 'Kg' },
+  { label: 'Black Pepper', value: 742000, transactions: 22, avgRate: 610, unit: 'Kg' },
+  { label: 'Turmeric', value: 415000, transactions: 14, avgRate: 610, unit: 'Kg' },
+  { label: 'Cardamom', value: 268000, transactions: 9, avgRate: 1800, unit: 'Kg' },
+  { label: 'Almonds', value: 861000, transactions: 11, avgRate: 4100, unit: 'Bags' },
 ]
-const gateData = [
-  { label: 'Entry Gate 1', value: 132 }, { label: 'Entry Gate 2', value: 98 }, { label: 'Entry Gate 3', value: 76 }, { label: 'Exit Gate', value: 289 },
+const commodityTotal = commodityData.reduce((sum, row) => sum + row.value, 0)
+
+const entryGateToday = [{ gate: 'Entry Gate 1', value: 2 }, { gate: 'Entry Gate 2', value: 1 }, { gate: 'Entry Gate 3', value: 0 }]
+const entryGateMonthly = [{ label: 'Entry Gate 1', value: 132 }, { label: 'Entry Gate 2', value: 98 }, { label: 'Entry Gate 3', value: 76 }]
+const exitTransactionsMonthly = 289
+const entryCommodityVolume = [{ label: 'Cashew', value: 120 }, { label: 'Black Pepper', value: 95 }, { label: 'Almonds', value: 58 }, { label: 'Turmeric', value: 33 }]
+const exitCommodityVolume = [{ label: 'Cashew', value: 112 }, { label: 'Black Pepper', value: 92 }, { label: 'Almonds', value: 55 }, { label: 'Turmeric', value: 30 }]
+const entryTrend = [
+  { month: 'Mar 2026', value: 280 }, { month: 'Apr 2026', value: 305 }, { month: 'May 2026', value: 342 }, { month: 'Jun 2026', value: 298 }, { month: 'Jul 2026', value: 315 }, { month: 'Aug 2026', value: entryGateMonthly.reduce((s, r) => s + r.value, 0) },
 ]
-const inspectionStatusData = [
-  { label: 'Completed', value: 14, color: palette.teal }, { label: 'Pending', value: 6, color: palette.blue }, { label: 'Escalated', value: 3, color: palette.red },
+const exitTrend = [
+  { month: 'Mar 2026', value: 271 }, { month: 'Apr 2026', value: 296 }, { month: 'May 2026', value: 335 }, { month: 'Jun 2026', value: 287 }, { month: 'Jul 2026', value: 302 }, { month: 'Aug 2026', value: exitTransactionsMonthly },
 ]
+const gateActivity = [
+  { gate: 'Entry Gate 1', vehicles: 132, commodityQty: '3,120 Kg', transactions: 132, peakHour: '09:00 – 10:00 AM' },
+  { gate: 'Entry Gate 2', vehicles: 98, commodityQty: '2,340 Kg', transactions: 98, peakHour: '10:00 – 11:00 AM' },
+  { gate: 'Entry Gate 3', vehicles: 76, commodityQty: '1,810 Kg', transactions: 76, peakHour: '08:00 – 09:00 AM' },
+  { gate: 'Exit Gate', vehicles: exitTransactionsMonthly, commodityQty: '6,890 Kg', transactions: exitTransactionsMonthly, peakHour: '03:00 – 05:00 PM' },
+]
+
 const revenueDistribution = [
-  { label: 'APMC Market Fee Collection', value: 26346, color: palette.teal }, { label: 'Government Fee Collection', value: 17564, color: palette.gold }, { label: 'Outstanding Amount', value: 28335, color: palette.red },
+  { label: 'APMC Market Fee Collection', value: 26346, color: palette.revenue, type: 'Statutory Fee' },
+  { label: 'Government Fee Collection', value: 17564, color: palette.commission, type: 'Statutory Fee' },
+  { label: 'Outstanding Amount', value: 28335, color: palette.outstanding, type: 'Pending' },
 ]
-const topTraders = Object.entries(traderFinance).map(([name, fin]) => ({ name, ...fin })).sort((a, b) => b.sales - a.sales)
-const highAttentionTraders = Object.entries(traderFlags).map(([name, reasons]) => ({ name, reasons, outstanding: traderFinance[name].outstanding }))
 
-let activitySeq = 12
+const inspectorStats = [
+  { name: 'Suresh Kadam', visits: 5, pendingCases: 4, escalatedCases: 1, resolved: 1, rateUpdates: 3, avgResolutionHours: 18 },
+  { name: 'Meera Joshi', visits: 4, pendingCases: 1, escalatedCases: 0, resolved: 3, rateUpdates: 2, avgResolutionHours: 12 },
+  { name: 'Vikram Patil', visits: 3, pendingCases: 1, escalatedCases: 0, resolved: 2, rateUpdates: 1, avgResolutionHours: 15 },
+]
+const inspectionTotals = inspectorStats.reduce((acc, row) => ({ visits: acc.visits + row.visits, pending: acc.pending + row.pendingCases, escalated: acc.escalated + row.escalatedCases, resolved: acc.resolved + row.resolved, rateUpdates: acc.rateUpdates + row.rateUpdates }), { visits: 0, pending: 0, escalated: 0, resolved: 0, rateUpdates: 0 })
+const inspectionStatusData = [
+  { label: 'Completed', value: inspectionTotals.resolved, color: palette.completed },
+  { label: 'Pending', value: inspectionTotals.pending, color: palette.pending },
+  { label: 'Escalated', value: inspectionTotals.escalated, color: palette.escalated },
+]
+const officerPerformance = [
+  ...inspectorStats.map((row) => ({ officer: row.name, department: 'Inspection', tasks: row.visits, completedPct: Math.round((row.resolved / row.visits) * 100), pending: row.pendingCases, efficiency: `${Math.max(60, 100 - row.avgResolutionHours)}%` })),
+  { officer: 'Priya Deshmukh', department: 'Accounts', tasks: 2, completedPct: 100, pending: 0, efficiency: '96%' },
+]
+const varianceData = traderBase.map((row) => {
+  const declared = traderFinance[row.name].sales
+  const variance = row.name === 'Mahalaxmi Foods' ? -18200 : 0
+  return { trader: row.name, declared, system: declared + variance, variance, reason: variance !== 0 ? 'Suspicious billing pattern under review' : 'Within tolerance', inspectionStatus: traderInspectionHistory[row.name][0].status }
+})
+
 const activityRows = [
-  { id: 'MA-1', type: 'Trader invoice generated', detail: 'INV-2026-4102 · Sindhu Spice Traders · ₹1,76,000', date: '06 Aug 2026', time: '09:30 AM' },
-  { id: 'MA-2', type: 'Commission paid', detail: 'CS-2026-9002 · Vardhman Spices · ₹10,400 via NEFT', date: '06 Aug 2026', time: '11:05 AM' },
-  { id: 'MA-3', type: 'Rate band updated', detail: 'Cashew W320 · ₹780 – ₹860 per Kg', date: '06 Aug 2026', time: '08:05 AM' },
-  { id: 'MA-4', type: 'Manual payment recorded', detail: 'CS-2026-9003 · Mahalaxmi Foods · ₹3,000 via Cheque', date: '05 Aug 2026', time: '03:20 PM' },
-  { id: 'MA-5', type: 'Inspection completed', detail: 'FV-2026-6103 · Shree Ganesh Dry Fruits', date: '05 Aug 2026', time: '09:10 AM' },
-  { id: 'MA-6', type: 'Report exported', detail: 'Monthly Closing Report · July 2026', date: '01 Aug 2026', time: '10:00 AM' },
-]
-
-const inspectorStats = [{ name: 'Suresh Kadam', visits: 5, pendingCases: 4, escalatedCases: 1, rateUpdates: 3 }]
-const gateSummary = [
-  { gate: 'GATE-02 (Entry)', entries: 306, exits: 0, note: 'Sole active entry gate' },
-  { gate: 'GATE-01 (Exit)', entries: 0, exits: 61, note: 'Morning shift' },
-  { gate: 'GATE-03 (Exit)', entries: 0, exits: 118, note: 'Afternoon shift' },
-  { gate: 'GATE-04 (Exit)', entries: 0, exits: 127, note: 'Evening shift' },
+  { id: 'MA-1', time: '09:30 AM', date: '06 Aug 2026', type: 'Trader invoice generated', trader: 'Sindhu Spice Traders', amount: 176000 },
+  { id: 'MA-2', time: '11:05 AM', date: '06 Aug 2026', type: 'Commission paid', trader: 'Vardhman Spices', amount: 10400 },
+  { id: 'MA-3', time: '08:05 AM', date: '06 Aug 2026', type: 'Rate band updated', trader: null, amount: null },
+  { id: 'MA-4', time: '03:20 PM', date: '05 Aug 2026', type: 'Manual payment recorded', trader: 'Mahalaxmi Foods', amount: 3000 },
+  { id: 'MA-5', time: '09:10 AM', date: '05 Aug 2026', type: 'Inspection completed', trader: 'Shree Ganesh Dry Fruits', amount: null },
+  { id: 'MA-6', time: '10:00 AM', date: '01 Aug 2026', type: 'Report exported', trader: null, amount: null },
 ]
 
 let circularSeq = 102
@@ -152,62 +197,105 @@ function Status({ children }) {
     : { background: '#fff3d8', color: '#8a5d10' }
   return <span className="status" style={tone}>{children}</span>
 }
+function SectionHeading({ children }) { return <h2 style={{ fontSize: '1rem', color: '#28484e', margin: '1.4rem 0 .6rem', paddingLeft: '.1rem', borderLeft: '4px solid #15716e' }}><span style={{ marginLeft: '.5rem' }}>{children}</span></h2> }
+function ChartStyles() { return <style>{'.mgmt-chart-bar{transition:opacity .15s ease,filter .15s ease}.mgmt-chart-bar:hover{opacity:.82}.mgmt-chart-point{transition:r .15s ease}.mgmt-chart-point:hover{r:6}.mgmt-hover-col{transition:fill .15s ease}.mgmt-hover-col:hover{fill:#0f6d7812}'}</style> }
 
-function LineChart({ series, height = 210 }) {
-  const width = 640
-  const padding = 32
-  const w = width - padding * 2
-  const h = height - padding * 2
-  const labels = series[0].points.map((p) => p.label)
-  return <div>
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto' }}>
-      {series.map((s) => {
-        const max = Math.max(...s.points.map((p) => p.value)) || 1
-        const stepX = s.points.length > 1 ? w / (s.points.length - 1) : 0
-        const coords = s.points.map((p, i) => ({ x: padding + i * stepX, y: padding + h - (p.value / max) * h, value: p.value, label: p.label }))
-        const path = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ')
-        return <g key={s.name}>
-          <path d={path} fill="none" stroke={s.color} strokeWidth="2.5"/>
-          {coords.map((c) => <circle key={c.label} cx={c.x} cy={c.y} r="3.5" fill={s.color}><title>{s.name} · {c.label}: {money(c.value)}</title></circle>)}
-        </g>
-      })}
-      {labels.map((label, i) => <text key={label} x={padding + i * (labels.length > 1 ? w / (labels.length - 1) : 0)} y={height - 6} fontSize="10" textAnchor="middle" fill="#7b8b8b">{label}</text>)}
-    </svg>
-    <div style={{ display: 'flex', gap: '1.2rem', flexWrap: 'wrap', marginTop: '.5rem' }}>{series.map((s) => <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: '.4rem', fontSize: '.74rem', color: '#506b6f' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: s.color, display: 'inline-block' }}/>{s.name}</span>)}</div>
-    <small style={{ display: 'block', marginTop: '.3rem', color: '#8a9999', fontSize: '.66rem' }}>Each line is scaled to its own monthly maximum to compare trend shape · hover a point for the exact value.</small>
+const traderNames = traderBase.map((row) => row.name)
+const inspectorNames = inspectorStats.map((row) => row.name)
+const commodityNames = commodityData.map((row) => row.label)
+const gateNames = ['Entry Gate 1', 'Entry Gate 2', 'Entry Gate 3', 'Exit Gate']
+const monthNames = monthlyTrend.map((row) => row.month)
+
+function FilterBar({ fields, values, onChange, onClear }) {
+  return <div className="dashboard-filters">
+    {fields.includes('date') && <label>Date<input type="date" value={values.date || ''} onChange={(event) => onChange('date', event.target.value)}/></label>}
+    {fields.includes('month') && <label>Month<select value={values.month || 'All Months'} onChange={(event) => onChange('month', event.target.value)}><option>All Months</option>{monthNames.map((m) => <option key={m}>{m}</option>)}</select></label>}
+    {fields.includes('fy') && <label>Financial Year<select value={values.fy || 'FY 2026-27'} onChange={(event) => onChange('fy', event.target.value)}><option>FY 2026-27</option><option>FY 2025-26</option></select></label>}
+    {fields.includes('commodity') && <label>Commodity<select value={values.commodity || 'All Commodities'} onChange={(event) => onChange('commodity', event.target.value)}><option>All Commodities</option>{commodityNames.map((c) => <option key={c}>{c}</option>)}</select></label>}
+    {fields.includes('trader') && <label>Trader<select value={values.trader || 'All Traders'} onChange={(event) => onChange('trader', event.target.value)}><option>All Traders</option>{traderNames.map((t) => <option key={t}>{t}</option>)}</select></label>}
+    {fields.includes('inspector') && <label>Inspector<select value={values.inspector || 'All Inspectors'} onChange={(event) => onChange('inspector', event.target.value)}><option>All Inspectors</option>{inspectorNames.map((i) => <option key={i}>{i}</option>)}</select></label>}
+    {fields.includes('gate') && <label>Gate<select value={values.gate || 'All Gates'} onChange={(event) => onChange('gate', event.target.value)}><option>All Gates</option>{gateNames.map((g) => <option key={g}>{g}</option>)}</select></label>}
+    {fields.includes('status') && <label>Status<select value={values.status || 'All Statuses'} onChange={(event) => onChange('status', event.target.value)}><option>All Statuses</option><option>Pending</option><option>Partial</option><option>Paid</option></select></label>}
+    <button className="button secondary" onClick={onClear}>Clear Filters</button>
   </div>
 }
 
-function BarChart({ data, maxHeight = 170 }) {
+function LineChart({ series, height = 230, showMoM = true }) {
+  const width = 640
+  const padding = { top: 22, right: 20, bottom: 30, left: 20 }
+  const w = width - padding.left - padding.right
+  const h = height - padding.top - padding.bottom
+  const labels = series[0].points.map((p) => p.label)
+  const gridLines = [0, 0.25, 0.5, 0.75, 1]
+  const slot = labels.length > 1 ? w / (labels.length - 1) : 0
+  return <div>
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto' }} className="mgmt-chart">
+      {gridLines.map((g) => <line key={g} x1={padding.left} x2={width - padding.right} y1={padding.top + h * (1 - g)} y2={padding.top + h * (1 - g)} stroke="#e6edeb" strokeDasharray="4 4"/>)}
+      {series.map((s) => {
+        const max = Math.max(...s.points.map((p) => p.value)) || 1
+        const coords = s.points.map((p, i) => ({ x: padding.left + i * slot, y: padding.top + h - (p.value / max) * h, value: p.value, label: p.label }))
+        const path = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ')
+        const last = coords[coords.length - 1]
+        return <g key={s.name}>
+          <path d={path} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+          {coords.map((c) => <circle className="mgmt-chart-point" key={c.label} cx={c.x} cy={c.y} r="3.5" fill={s.color}/>)}
+          <text x={last.x} y={last.y - 10} fontSize="10" fontWeight="700" textAnchor="middle" fill={s.color}>{typeof last.value === 'number' && last.value > 9999 ? money(last.value) : last.value}</text>
+        </g>
+      })}
+      {labels.map((label, i) => {
+        const x = padding.left + i * slot
+        const tooltipLines = [label, '']
+        series.forEach((s) => tooltipLines.push(s.name, typeof s.points[i].value === 'number' && s.points[i].value > 9999 ? money(s.points[i].value) : String(s.points[i].value), ''))
+        if (showMoM && i > 0) { const prev = series[0].points[i - 1].value; const cur = series[0].points[i].value; const change = prev ? (((cur - prev) / prev) * 100).toFixed(1) : '0.0'; tooltipLines.push(`Compared to ${labels[i - 1]}`, `${series[0].name} ${change >= 0 ? '+' : ''}${change}%`) }
+        return <g key={label}>
+          <rect className="mgmt-hover-col" x={x - slot / 2} y={padding.top} width={slot || w} height={h} fill="transparent"><title>{tooltipLines.join('\n')}</title></rect>
+          <text x={x} y={height - 8} fontSize="10" textAnchor="middle" fill="#7b8b8b">{label}</text>
+        </g>
+      })}
+    </svg>
+    <div style={{ display: 'flex', gap: '1.2rem', flexWrap: 'wrap', marginTop: '.5rem' }}>{series.map((s) => <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: '.4rem', fontSize: '.74rem', color: '#506b6f' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: s.color, display: 'inline-block' }}/>{s.name}</span>)}</div>
+    <small style={{ display: 'block', marginTop: '.3rem', color: '#8a9999', fontSize: '.66rem' }}>Each line is scaled to its own monthly maximum to compare trend shape · hover any month for exact values{showMoM ? ' and month-over-month change' : ''}.</small>
+  </div>
+}
+
+function BarChart({ data, maxHeight = 160, tooltip, color = palette.revenue }) {
   const max = Math.max(...data.map((d) => d.value)) || 1
-  return <div style={{ display: 'flex', alignItems: 'flex-end', gap: '1rem', height: maxHeight + 34, padding: '0 .5rem' }}>
-    {data.map((d) => <div key={d.label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '.4rem', flex: 1 }}>
-      <div title={`${d.label}: ${money(d.value)}`} style={{ width: '100%', maxWidth: 52, height: `${Math.max(4, (d.value / max) * maxHeight)}px`, background: palette.teal, borderRadius: '4px 4px 0 0' }}/>
+  return <div className="mgmt-chart" style={{ display: 'flex', alignItems: 'flex-end', gap: '1rem', height: maxHeight + 50, padding: '0 .5rem' }}>
+    {data.map((d) => <div key={d.label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '.35rem', flex: 1 }}>
+      <strong style={{ fontSize: '.66rem', color: '#294b52' }}>{d.value > 9999 ? money(d.value) : d.value}</strong>
+      <div className="mgmt-chart-bar" title={tooltip ? tooltip(d) : `${d.label}: ${d.value > 9999 ? money(d.value) : d.value}`} style={{ width: '100%', maxWidth: 52, height: `${Math.max(4, (d.value / max) * maxHeight)}px`, background: color, borderRadius: '4px 4px 0 0' }}/>
       <small style={{ fontSize: '.68rem', color: '#7b8b8b', textAlign: 'center' }}>{d.label}</small>
     </div>)}
   </div>
 }
 
-function HorizontalBarChart({ data }) {
+function HorizontalBarChart({ data, tooltip, color = palette.revenue }) {
   const max = Math.max(...data.map((d) => d.value)) || 1
-  return <div style={{ display: 'grid', gap: '.65rem' }}>
+  return <div className="mgmt-chart" style={{ display: 'grid', gap: '.65rem' }}>
     {data.map((d) => <div key={d.label} style={{ display: 'grid', gridTemplateColumns: '110px 1fr auto', alignItems: 'center', gap: '.6rem' }}>
       <span style={{ fontSize: '.75rem', color: '#506b6f' }}>{d.label}</span>
-      <div style={{ background: '#eef4f2', borderRadius: 4, overflow: 'hidden', height: 16 }}><div title={`${d.label}: ${d.value}`} style={{ width: `${(d.value / max) * 100}%`, height: '100%', background: palette.teal }}/></div>
+      <div style={{ background: '#eef4f2', borderRadius: 4, overflow: 'hidden', height: 16 }}><div className="mgmt-chart-bar" title={tooltip ? tooltip(d) : `${d.label}: ${d.value}`} style={{ width: `${(d.value / max) * 100}%`, height: '100%', background: color }}/></div>
       <strong style={{ fontSize: '.75rem', color: '#294b52' }}>{d.value}</strong>
     </div>)}
   </div>
 }
 
-function conicStops(data, total) { let cursor = 0; return data.map((d) => { const start = (cursor / total) * 360; cursor += d.value; const end = (cursor / total) * 360; return `${d.color} ${start}deg ${end}deg` }).join(', ') }
-function PieChart({ data, size = 150, donut = false, centerLabel }) {
+function polarToCartesian(cx, cy, r, angleDeg) { const a = (angleDeg - 90) * Math.PI / 180; return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) } }
+function arcPath(cx, cy, r, startAngle, endAngle) { const start = polarToCartesian(cx, cy, r, endAngle); const end = polarToCartesian(cx, cy, r, startAngle); const largeArc = endAngle - startAngle <= 180 ? 0 : 1; return `M ${cx} ${cy} L ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)} Z` }
+function PieChart({ data, size = 150, donut = false, centerLabel, tooltip }) {
   const total = data.reduce((sum, d) => sum + d.value, 0) || 1
+  const r = size / 2
+  let cursor = 0
+  const slices = data.map((d) => { const start = (cursor / total) * 360; cursor += d.value; const end = (cursor / total) * 360; return { ...d, start, end } })
   return <div style={{ display: 'flex', gap: '1.2rem', alignItems: 'center', flexWrap: 'wrap' }}>
     <div style={{ position: 'relative', width: size, height: size }}>
-      <div title={data.map((d) => `${d.label}: ${money(d.value)}`).join(' · ')} style={{ width: size, height: size, borderRadius: '50%', background: `conic-gradient(${conicStops(data, total)})` }}/>
-      {donut && <div style={{ position: 'absolute', inset: size * 0.22, borderRadius: '50%', background: 'var(--surface, #fff)', display: 'grid', placeItems: 'center', textAlign: 'center' }}><div><strong style={{ display: 'block', fontSize: '1.1rem', color: '#234a52' }}>{centerLabel ?? total}</strong><small style={{ fontSize: '.6rem', color: '#8a9999' }}>Total</small></div></div>}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="mgmt-chart">
+        {slices.map((s) => <path className="mgmt-chart-bar" key={s.label} d={arcPath(r, r, r, s.start, s.end)} fill={s.color}><title>{tooltip ? tooltip(s, total) : `${s.label}: ${money(s.value)}`}</title></path>)}
+        {donut && <circle cx={r} cy={r} r={r * 0.56} fill="var(--surface, #fff)"/>}
+      </svg>
+      {donut && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', pointerEvents: 'none' }}><div><strong style={{ display: 'block', fontSize: '1.1rem', color: '#234a52' }}>{centerLabel ?? total}</strong><small style={{ fontSize: '.6rem', color: '#8a9999' }}>Total</small></div></div>}
     </div>
-    <div style={{ display: 'grid', gap: '.45rem' }}>{data.map((d) => <div key={d.label} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.78rem' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: d.color, display: 'inline-block' }}/><span>{d.label}</span><strong style={{ marginLeft: 'auto' }}>{typeof d.value === 'number' && d.value > 100 ? money(d.value) : d.value}</strong></div>)}</div>
+    <div style={{ display: 'grid', gap: '.45rem' }}>{data.map((d) => <div key={d.label} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.78rem' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: d.color, display: 'inline-block' }}/><span>{d.label}</span><strong style={{ marginLeft: 'auto' }}>{pct((d.value / total) * 100)}</strong></div>)}</div>
   </div>
 }
 
@@ -219,47 +307,76 @@ function ScrollModal({ title, eyebrow, subtitle, close, children, actions, maxWi
   </section></div>
 }
 
+function AttentionCard({ trader, outstanding, caseCount, status, onView }) {
+  return <div style={{ background: palette.attentionBg, border: `1px solid ${palette.attentionBorder}`, borderRadius: 10, padding: '1rem', display: 'grid', gap: '.5rem' }}>
+    <strong style={{ color: '#7a2e22', fontSize: '.92rem' }}>{trader}</strong>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.76rem', color: '#8a4a3d' }}><span>Outstanding</span><strong>{money(outstanding)}</strong></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.76rem', color: '#8a4a3d' }}><span>Inspection Cases</span><strong>{caseCount}</strong></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '.76rem', color: '#8a4a3d' }}><span>Status</span><Status>{status}</Status></div>
+    <button className="button secondary" style={{ justifySelf: 'start' }} onClick={onView}><Eye size={14}/> View</button>
+  </div>
+}
+
+function WarningCard({ trader, reason, outstanding, caseCount, status }) {
+  return <div style={{ background: palette.warningBg, border: `1px solid ${palette.warningBorder}`, borderRadius: 10, padding: '1rem', display: 'grid', gap: '.45rem' }}>
+    <strong style={{ color: '#7a5a12', fontSize: '.92rem' }}>{trader}</strong>
+    <span style={{ fontSize: '.74rem', color: '#8a6a2f' }}>{reason}</span>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.76rem', color: '#8a6a2f' }}><span>Outstanding</span><strong>{money(outstanding)}</strong></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.76rem', color: '#8a6a2f' }}><span>Inspection Count</span><strong>{caseCount}</strong></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '.76rem', color: '#8a6a2f' }}><span>Status</span><Status>{status}</Status></div>
+  </div>
+}
+
+function RankedCard({ rank, trader, outstanding, status, onView }) {
+  return <div className="read-only" style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}>
+    <span style={{ width: 26, height: 26, borderRadius: '50%', background: '#eef4f2', color: '#294b52', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: '.76rem', flexShrink: 0 }}>{rank}</span>
+    <div style={{ flex: 1 }}><strong style={{ display: 'block', color: '#294b52' }}>{trader}</strong><small style={{ color: '#7b8b8b' }}>{money(outstanding)} outstanding</small></div>
+    <Status>{status}</Status>
+    <button className="button secondary" onClick={onView}><Eye size={14}/></button>
+  </div>
+}
+
 /* ---------------------------------------------------------------------- */
 /* 1. Dashboard                                                           */
 /* ---------------------------------------------------------------------- */
 
 export function ManagementDashboard() {
-  const [filters, setFilters] = useState({ date: '2026-08-06', financialYear: 'FY 2026-27' })
+  const [filters, setFilters] = useState({ date: todaySnapshot.dateKey, month: 'All Months', fy: 'FY 2026-27' })
+  const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: todaySnapshot.dateKey, month: 'All Months', fy: 'FY 2026-27' })
   const revenueSeries = [
-    { name: 'Revenue', color: palette.teal, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.revenue })) },
-    { name: 'Commission Collected', color: palette.gold, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.commission })) },
-    { name: 'Outstanding Collection', color: palette.red, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.outstanding })) },
+    { name: 'Revenue', color: palette.revenue, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.revenue })) },
+    { name: 'Commission Collected', color: palette.commission, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.commission })) },
+    { name: 'Outstanding Collection', color: palette.outstanding, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.outstanding })) },
   ]
   return <section>
-    <Head title="Management Dashboard" description={`Executive overview · ${filters.financialYear}`}/>
-    <div className="dashboard-filters">
-      <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
-      <label>Financial Year<select value={filters.financialYear} onChange={(event) => update('financialYear', event.target.value)}><option>FY 2026-27</option><option>FY 2025-26</option></select></label>
-    </div>
+    <ChartStyles/>
+    <Head title="Management Dashboard" description={`Executive overview · ${filters.fy}`}/>
+    <FilterBar fields={['date', 'month', 'fy']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Today's Transactions" value="14" note="Invoices generated today"/>
-      <Kpi label="Today's Revenue" value={money(715800)} note="Generated invoices today"/>
-      <Kpi label="Today's Commission Collection" value={money(12600)} note="Payments received today"/>
-      <Kpi label="Outstanding Collection" value={money(28335)} note="Across all traders this month"/>
+      <Kpi label="Today's Transactions" value={String(todaySnapshot.transactions).padStart(2, '0')} note="Invoices generated today"/>
+      <Kpi label="Today's Revenue" value={money(todaySnapshot.revenue)} note="Generated invoices today"/>
+      <Kpi label="Today's Commission Collection" value={money(todaySnapshot.commissionCollected)} note="Payments received today"/>
+      <Kpi label="Outstanding Collection" value={money(currentMonth.outstanding)} note="Across all traders this month"/>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: '.75rem' }}>
-      <Kpi label="Active Licensed Traders" value="05" note="Currently active in the market"/>
-      <Kpi label="Today's Gate Entries" value="03" note="Vehicles entered today"/>
-      <Kpi label="Today's Gate Exits" value="02" note="Vehicles exited today"/>
-      <Kpi label="Pending Inspection Cases" value="04" note="Awaiting inspector review"/>
+      <Kpi label="Active Licensed Traders" value={String(traderBase.length).padStart(2, '0')} note="Currently active in the market"/>
+      <Kpi label="Today's Gate Entries" value={String(todaySnapshot.entryVehicles).padStart(2, '0')} note="Vehicles entered today"/>
+      <Kpi label="Today's Gate Exits" value={String(todaySnapshot.exitVehicles).padStart(2, '0')} note="Vehicles exited today"/>
+      <Kpi label="Pending Inspection Cases" value={String(inspectionTotals.pending).padStart(2, '0')} note="Awaiting inspector review"/>
     </div>
 
-    <article className="panel" style={{ marginTop: '1rem' }}><PanelTitle title="Revenue Trend" note="Monthly revenue, commission collected and outstanding collection"/><LineChart series={revenueSeries}/></article>
+    <article className="panel" style={{ marginTop: '1rem' }}><PanelTitle title="Revenue Trend" note={`Monthly revenue, commission collected and outstanding collection · ${currentMonth.month} vs ${previousMonth.month}: revenue ${pct(((currentMonth.revenue - previousMonth.revenue) / previousMonth.revenue) * 100)}`}/><LineChart series={revenueSeries}/></article>
 
     <div className="ops-grid">
-      <article className="panel"><PanelTitle title="Commodity-wise Transactions" note="Sales value by commodity, current month"/><BarChart data={commodityData}/></article>
-      <article className="panel"><PanelTitle title="Revenue Distribution" note="Market fee, government fee and outstanding"/><PieChart data={revenueDistribution}/></article>
+      <article className="panel"><PanelTitle title="Commodity-wise Transactions" note="Sales value by commodity, current month"/><BarChart data={commodityData} tooltip={(d) => `${d.label}\nSales Value: ${money(d.value)}\nTransaction Count: ${d.transactions}\nAverage Rate: ${money(d.avgRate)}/${d.unit}\nContribution: ${pct((d.value / commodityTotal) * 100)}`}/></article>
+      <article className="panel"><PanelTitle title="Revenue Distribution" note="Market fee, government fee and outstanding"/><PieChart data={revenueDistribution} tooltip={(d, total) => `${d.label}\nAmount: ${money(d.value)}\nPercentage: ${pct((d.value / total) * 100)}\nCollection Type: ${d.type}`}/></article>
     </div>
 
     <div className="ops-grid">
-      <article className="panel"><PanelTitle title="Gate-wise Transactions" note="Vehicle movement by gate, current month"/><HorizontalBarChart data={gateData}/></article>
-      <article className="panel"><PanelTitle title="Inspection Status" note="Case outcomes across the market"/><PieChart data={inspectionStatusData} donut centerLabel={inspectionStatusData.reduce((s, d) => s + d.value, 0)}/></article>
+      <article className="panel"><PanelTitle title="Gate-wise Transactions" note="Vehicle movement by gate, current month"/><HorizontalBarChart data={[...entryGateMonthly, { label: 'Exit Gate', value: exitTransactionsMonthly }]}/></article>
+      <article className="panel"><PanelTitle title="Inspection Status" note="Case outcomes across the market"/><PieChart data={inspectionStatusData} donut centerLabel={inspectionTotals.resolved + inspectionTotals.pending + inspectionTotals.escalated} tooltip={(d, total) => `${d.label}\nCount: ${d.value}\nPercentage: ${pct((d.value / total) * 100)}`}/></article>
     </div>
 
     <article className="panel">
@@ -269,13 +386,22 @@ export function ManagementDashboard() {
 
     <article className="panel">
       <PanelTitle title="High Attention Traders" note="Flagged by outstanding payments, inspections or escalations"/>
-      <div style={{ display: 'grid', gap: '.6rem' }}>{highAttentionTraders.map((row) => <div key={row.name} className="read-only" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}><span><strong style={{ color: '#294b52' }}>{row.name}</strong><br/><small style={{ color: '#7b8b8b' }}>{row.reasons.join(' · ')}</small></span><strong style={{ color: '#a4402c' }}>{money(row.outstanding)}</strong></div>)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '.8rem' }}>{highAttentionTraders.map((row) => <AttentionCard key={row.name} trader={row.name} outstanding={row.outstanding} caseCount={row.caseCount} status={row.status} onView={() => setProfile(row.name)}/>)}</div>
     </article>
 
     <article className="panel">
       <PanelTitle title="Recent Activities" note="Latest activity across the entire portal"/>
-      <div className="timeline">{activityRows.map((row) => <div key={row.id}><i className="dot blue"/><strong>{row.type} · {row.detail}</strong><span>{row.date} · {row.time}</span></div>)}</div>
+      <div className="timeline">{activityRows.map((row) => <div key={row.id}>
+        <i className="dot blue"/>
+        <div style={{ display: 'grid', gridTemplateColumns: '78px 1fr auto', gap: '.6rem', alignItems: 'baseline' }}>
+          <strong style={{ fontSize: '.68rem', color: '#8a9999', fontWeight: 600 }}>{row.time}</strong>
+          <strong>{row.type}{row.trader && <> · {row.trader}</>}</strong>
+          {row.amount != null && <strong style={{ color: '#294b52' }}>{money(row.amount)}</strong>}
+        </div>
+        <span>{row.date}</span>
+      </div>)}</div>
     </article>
+    {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
   </section>
 }
 
@@ -284,25 +410,38 @@ export function ManagementDashboard() {
 /* ---------------------------------------------------------------------- */
 
 export function MarketOperations() {
+  const [filters, setFilters] = useState({ date: todaySnapshot.dateKey, gate: 'All Gates' })
+  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: todaySnapshot.dateKey, gate: 'All Gates' })
+  const entryTrendSeries = [{ name: 'Entry Vehicles', color: palette.revenue, points: entryTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.value })) }]
+  const exitTrendSeries = [{ name: 'Exit Vehicles', color: palette.outstanding, points: exitTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.value })) }]
   return <section>
-    <Head title="Market Operations" description="Read-only monitoring of gate-wise vehicle movement and operational throughput."/>
+    <ChartStyles/>
+    <Head title="Market Operations" description="Read-only monitoring of gate-wise vehicle movement. Entry Gate and Exit Gate are independent operations and are never combined."/>
+    <FilterBar fields={['date', 'gate']} values={filters} onChange={update} onClear={clear}/>
+
+    <SectionHeading>Entry Operations</SectionHeading>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Today's Entry Count" value="03" note="Vehicles entered today"/>
-      <Kpi label="Today's Exit Count" value="02" note="Vehicles exited today"/>
-      <Kpi label="Pending Exit Gate Records" value="01" note="Vehicles inside market, not yet exited"/>
-      <Kpi label="Average Processing Time" value="4 min 20 sec" note="Per vehicle, entry to exit"/>
+      <Kpi label="Today's Entry Vehicles" value={String(todaySnapshot.entryVehicles).padStart(2, '0')} note="All entry gates"/>
+      <Kpi label="Entry Gate 1" value={String(entryGateToday[0].value).padStart(2, '0')} note="Vehicles today"/>
+      <Kpi label="Entry Gate 2" value={String(entryGateToday[1].value).padStart(2, '0')} note="Vehicles today"/>
+      <Kpi label="Entry Gate 3" value={String(entryGateToday[2].value).padStart(2, '0')} note="Vehicles today"/>
     </div>
-    <article className="panel"><PanelTitle title="Gate-wise Transaction Volume" note="Vehicle movement by gate, current month"/><HorizontalBarChart data={gateData}/></article>
-    <article className="panel">
-      <PanelTitle title="Gate-wise Vehicle Movement" note="Today's operational summary by gate"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Gate</th><th>Entries</th><th>Exits</th><th>Note</th></tr></thead><tbody>{gateSummary.map((row) => <tr key={row.gate}><td>{row.gate}</td><td>{row.entries}</td><td>{row.exits}</td><td>{row.note}</td></tr>)}</tbody></table></div>
-    </article>
-    <article className="panel">
-      <PanelTitle title="Market Operational Summary" note="Peak trading hours and throughput"/>
-      <div className="read-only"><span>Peak Trading Hours</span><strong>09:00 AM – 11:00 AM</strong></div>
-      <div className="read-only"><span>Busiest Gate</span><strong>Exit Gate (GATE-04)</strong></div>
-      <div className="read-only"><span>Total Vehicles This Month</span><strong>{gateData.reduce((sum, row) => sum + row.value, 0)}</strong></div>
-    </article>
+    <div className="ops-grid">
+      <article className="panel"><PanelTitle title="Entry Commodity Volume" note="Current month, by commodity (bags/loads)"/><BarChart data={entryCommodityVolume} color={palette.revenue}/></article>
+      <article className="panel"><PanelTitle title="Entry Trend" note="Vehicles entered, last 6 months"/><LineChart series={entryTrendSeries} showMoM={false}/></article>
+    </div>
+
+    <SectionHeading>Exit Operations</SectionHeading>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+      <Kpi label="Today's Exit Vehicles" value={String(todaySnapshot.exitVehicles).padStart(2, '0')} note="All exit gates"/>
+      <Kpi label="Exit Transactions" value={String(exitTransactionsMonthly)} note="Current month"/>
+      <Kpi label="Peak Trading Hours" value="09:00 – 11:00 AM" note="Busiest window, all gates"/>
+    </div>
+    <div className="ops-grid">
+      <article className="panel"><PanelTitle title="Exit Commodity Volume" note="Current month, by commodity (bags/loads)"/><BarChart data={exitCommodityVolume} color={palette.outstanding}/></article>
+      <article className="panel"><PanelTitle title="Exit Trend" note="Vehicles exited, last 6 months"/><LineChart series={exitTrendSeries} showMoM={false}/></article>
+    </div>
   </section>
 }
 
@@ -350,26 +489,33 @@ function TraderProfileModal({ name, close }) {
 /* ---------------------------------------------------------------------- */
 
 export function InspectionMonitoring() {
+  const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
+  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: '', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
+  const visitRows = Object.entries(traderInspectionHistory).flatMap(([trader, rows]) => rows.map((row) => ({ ...row, trader })))
+    .filter((row) => (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) && (filters.trader === 'All Traders' || row.trader === filters.trader) && (filters.status === 'All Statuses' || row.status === filters.status))
   return <section>
+    <ChartStyles/>
     <Head title="Inspection Monitoring" description="Read-only monitoring of inspector activity and case outcomes."/>
+    <FilterBar fields={['date', 'commodity', 'trader', 'inspector', 'status']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Total Visits" value="05" note="Field visits recorded"/>
-      <Kpi label="Pending Cases" value="04" note="Inspection cases open"/>
-      <Kpi label="Escalated Cases" value="01" note="Visible to management"/>
-      <Kpi label="Commodity Rate Updates" value="07" note="Rate bands published this month"/>
+      <Kpi label="Total Visits" value={String(inspectionTotals.visits).padStart(2, '0')} note="Field visits recorded"/>
+      <Kpi label="Pending Cases" value={String(inspectionTotals.pending).padStart(2, '0')} note="Inspection cases open"/>
+      <Kpi label="Escalated Cases" value={String(inspectionTotals.escalated).padStart(2, '0')} note="Visible to management"/>
+      <Kpi label="Commodity Rate Updates" value={String(inspectionTotals.rateUpdates).padStart(2, '0')} note="Rate bands published this month"/>
     </div>
-    <article className="panel"><PanelTitle title="Inspection Status" note="Case outcomes across the market"/><PieChart data={inspectionStatusData} donut centerLabel={inspectionStatusData.reduce((s, d) => s + d.value, 0)}/></article>
+    <article className="panel"><PanelTitle title="Inspection Status" note="Case outcomes across the market"/><PieChart data={inspectionStatusData} donut centerLabel={inspectionTotals.resolved + inspectionTotals.pending + inspectionTotals.escalated} tooltip={(d, total) => `${d.label}\nCount: ${d.value}\nPercentage: ${pct((d.value / total) * 100)}`}/></article>
     <article className="panel">
       <PanelTitle title="Inspector-wise Statistics" note="Performance summary, read-only"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Inspector</th><th>Total Visits</th><th>Pending Cases</th><th>Escalated Cases</th><th>Rate Updates</th></tr></thead><tbody>{inspectorStats.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.visits}</td><td>{row.pendingCases}</td><td>{row.escalatedCases}</td><td>{row.rateUpdates}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Inspector</th><th>Visits</th><th>Pending Cases</th><th>Escalated Cases</th><th>Rate Updates</th></tr></thead><tbody>{inspectorStats.filter((row) => filters.inspector === 'All Inspectors' || row.name === filters.inspector).map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.visits}</td><td>{row.pendingCases}</td><td>{row.escalatedCases}</td><td>{row.rateUpdates}</td></tr>)}</tbody></table></div>
     </article>
     <article className="panel">
-      <PanelTitle title="Field Visit Summary" note="Most recent visits, read-only"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit No.</th><th>Trader</th><th>Commodity</th><th>Date</th><th>Status</th></tr></thead><tbody>{Object.entries(traderInspectionHistory).map(([trader, rows]) => rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{trader}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td></tr>))}</tbody></table></div>
+      <PanelTitle title="Field Visit Summary" note="Filtered field visits, read-only"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit No.</th><th>Trader</th><th>Commodity</th><th>Date</th><th>Status</th></tr></thead><tbody>{visitRows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.trader}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
     <article className="panel">
       <PanelTitle title="Top Flagged Traders" note="Traders requiring inspection attention"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Reasons</th></tr></thead><tbody>{highAttentionTraders.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.reasons.join(' · ')}</td></tr>)}</tbody></table></div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '.8rem' }}>{highAttentionTraders.map((row) => <WarningCard key={row.name} trader={row.name} reason={row.reasons.join(' · ')} outstanding={row.outstanding} caseCount={row.caseCount} status={row.status}/>)}</div>
     </article>
   </section>
 }
@@ -379,36 +525,48 @@ export function InspectionMonitoring() {
 /* ---------------------------------------------------------------------- */
 
 export function FinancialMonitoring() {
-  const aug = monthlyTrend[monthlyTrend.length - 1]
+  const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses' })
+  const [profile, setProfile] = useState(null)
+  const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses' })
   const grossSales = topTraders.reduce((sum, row) => sum + row.sales, 0)
+  const totalLocalPurchase = topTraders.reduce((sum, row) => sum + row.localPurchase, 0)
   const recovered = topTraders.reduce((sum, row) => sum + (row.commission - row.outstanding), 0)
-  const outstandingTrendSeries = [{ name: 'Outstanding Collection', color: palette.red, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.outstanding })) }]
-  const collectionTrendSeries = [{ name: 'Commission Collected', color: palette.teal, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.commission })) }]
+  const outstandingTrendSeries = [{ name: 'Outstanding Collection', color: palette.outstanding, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.outstanding })) }]
+  const collectionTrendSeries = [{ name: 'Commission Collected', color: palette.commission, points: monthlyTrend.map((row) => ({ label: row.month.split(' ')[0], value: row.commission })) }]
+  const filteredTraders = topTraders.filter((row) => (filters.trader === 'All Traders' || row.name === filters.trader) && (filters.status === 'All Statuses' || row.status === filters.status))
+  const highestOutstanding = [...filteredTraders].filter((row) => row.outstanding > 0).sort((a, b) => b.outstanding - a.outstanding)
   return <section>
+    <ChartStyles/>
     <Head title="Financial Monitoring" description="Executive financial overview, read-only."/>
+    <FilterBar fields={['date', 'month', 'fy', 'trader', 'status']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Gross Sales" value={money(grossSales)} note="Current month, all traders"/>
-      <Kpi label="Net Commissionable Sales" value={money(grossSales - 68800)} note="After local purchase deductions"/>
+      <Kpi label="Net Commissionable Sales" value={money(grossSales - totalLocalPurchase)} note="After local purchase deductions"/>
       <Kpi label="APMC Market Fee Collection" value={money(revenueDistribution[0].value)} note="0.75% portion"/>
       <Kpi label="Government Fee Collection" value={money(revenueDistribution[1].value)} note="0.50% portion"/>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginTop: '.75rem' }}>
-      <Kpi label="Outstanding Collection" value={money(aug.outstanding)} note="Across all traders this month"/>
+      <Kpi label="Outstanding Collection" value={money(currentMonth.outstanding)} note="Across all traders this month"/>
       <Kpi label="Recovered Collection" value={money(recovered)} note="Commission already received"/>
-      <Kpi label="Monthly Commission Generated" value={money(aug.commission)} note="Market + government fee billed"/>
+      <Kpi label="Monthly Commission Generated" value={money(currentMonth.commission)} note="Market + government fee billed"/>
     </div>
     <div className="ops-grid">
       <article className="panel"><PanelTitle title="Collection Trend" note="Commission collected, last 6 months"/><LineChart series={collectionTrendSeries}/></article>
       <article className="panel"><PanelTitle title="Outstanding Trend" note="Outstanding collection, last 6 months"/><LineChart series={outstandingTrendSeries}/></article>
     </div>
     <div className="ops-grid">
-      <article className="panel"><PanelTitle title="Top Paying Traders" note="Highest commission received"/><div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Commission</th><th>Status</th></tr></thead><tbody>{topTraders.filter((row) => row.outstanding === 0).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.commission)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div></article>
-      <article className="panel"><PanelTitle title="Highest Outstanding Traders" note="Traders with pending commission"/><div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{[...topTraders].filter((row) => row.outstanding > 0).sort((a, b) => b.outstanding - a.outstanding).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.outstanding)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div></article>
+      <article className="panel"><PanelTitle title="Top Paying Traders" note="Highest commission received"/><div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Commission</th><th>Status</th></tr></thead><tbody>{filteredTraders.filter((row) => row.outstanding === 0).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.commission)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div></article>
+      <article className="panel">
+        <PanelTitle title="Highest Outstanding Traders" note="Traders with pending commission"/>
+        <div style={{ display: 'grid', gap: '.6rem' }}>{highestOutstanding.map((row) => <RankedCard key={row.name} rank={topTraders.findIndex((t) => t.name === row.name) + 1} trader={row.name} outstanding={row.outstanding} status={row.status} onView={() => setProfile(row.name)}/>)}</div>
+      </article>
     </div>
     <article className="panel">
       <PanelTitle title="Monthly Financial Summary" note="Read-only, last 6 months"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Month</th><th>Revenue</th><th>Commission</th><th>Outstanding</th></tr></thead><tbody>{monthlyTrend.map((row) => <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td><td>{money(row.commission)}</td><td>{money(row.outstanding)}</td></tr>)}</tbody></table></div>
     </article>
+    {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
   </section>
 }
 
@@ -423,28 +581,35 @@ const reportTypes = [
 
 export function ManagementReports() {
   const [report, setReport] = useState('trader')
-  const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities', trader: 'All Traders' })
+  const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const clear = () => setFilters({ date: '', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${reportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
     <Head title="Reports & Analytics"><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> PDF Export</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Excel Export</button></Head>
-    <div className="dashboard-filters">
-      <label>Date<input type="date" value={filters.date} onChange={(event) => change('date', event.target.value)}/></label>
-      <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityData.map((row) => <option key={row.label}>{row.label}</option>)}</select></label>
-      <label>Trader<select value={filters.trader} onChange={(event) => change('trader', event.target.value)}><option>All Traders</option>{traderBase.map((row) => <option key={row.name}>{row.name}</option>)}</select></label>
-    </div>
+    <FilterBar fields={['date', 'month', 'fy', 'commodity', 'trader']} values={filters} onChange={change} onClear={clear}/>
     <article className="panel">
       <div className="filters">{reportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>
-      {report === 'trader' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Sales</th><th>Commission</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{topTraders.map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.sales)}</td><td>{money(row.commission)}</td><td>{money(row.outstanding)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>}
-      {report === 'commodity' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Sales Value</th></tr></thead><tbody>{commodityData.map((row) => <tr key={row.label}><td>{row.label}</td><td>{money(row.value)}</td></tr>)}</tbody></table></div>}
-      {report === 'gate' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Gate</th><th>Vehicle Count</th></tr></thead><tbody>{gateData.map((row) => <tr key={row.label}><td>{row.label}</td><td>{row.value}</td></tr>)}</tbody></table></div>}
-      {report === 'revenue' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Month</th><th>Revenue</th></tr></thead><tbody>{monthlyTrend.map((row) => <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td></tr>)}</tbody></table></div>}
+
+      {report === 'trader' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License</th><th>Gross Sales</th><th>Commission</th><th>Paid</th><th>Outstanding</th><th>Transactions</th><th>Last Payment</th><th>Status</th></tr></thead><tbody>{topTraders.map((row) => <tr key={row.name}><td>{row.name}</td><td>{traderBase.find((t) => t.name === row.name).license}</td><td>{money(row.sales)}</td><td>{money(row.commission)}</td><td>{money(row.commission - row.outstanding)}</td><td>{money(row.outstanding)}</td><td>{traderInvoices[row.name].length}</td><td>{row.lastPayment}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>}
+
+      {report === 'commodity' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Transaction Count</th><th>Total Quantity</th><th>Average Rate</th><th>Revenue</th><th>Commission</th><th>Contribution %</th></tr></thead><tbody>{commodityData.map((row) => <tr key={row.label}><td>{row.label}</td><td>{row.transactions}</td><td>{Math.round(row.value / row.avgRate)} {row.unit}</td><td>{money(row.avgRate)}/{row.unit}</td><td>{money(row.value)}</td><td>{money(row.value * 0.0125)}</td><td>{pct((row.value / commodityTotal) * 100)}</td></tr>)}</tbody></table></div>}
+
+      {report === 'gate' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Gate</th><th>Vehicle Count</th><th>Commodity Quantity</th><th>Transactions</th><th>Peak Hour</th></tr></thead><tbody>{gateActivity.map((row) => <tr key={row.gate}><td>{row.gate}</td><td>{row.vehicles}</td><td>{row.commodityQty}</td><td>{row.transactions}</td><td>{row.peakHour}</td></tr>)}</tbody></table></div>}
+
+      {report === 'revenue' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Month</th><th>Revenue</th><th>Commission</th><th>Government Fee</th><th>Outstanding</th><th>Recovery %</th><th>Growth %</th></tr></thead><tbody>{monthlyTrend.map((row, index) => { const prev = monthlyTrend[index - 1]; const growth = prev ? ((row.revenue - prev.revenue) / prev.revenue) * 100 : null; const govtFee = row.commission * (0.5 / 1.25); const recovery = ((row.commission - row.outstanding) / row.commission) * 100; return <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td><td>{money(row.commission)}</td><td>{money(govtFee)}</td><td>{money(row.outstanding)}</td><td>{pct(recovery)}</td><td>{growth === null ? '—' : pct(growth)}</td></tr> })}</tbody></table></div>}
+
       {report === 'commission' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Month</th><th>Commission</th></tr></thead><tbody>{monthlyTrend.map((row) => <tr key={row.month}><td>{row.month}</td><td>{money(row.commission)}</td></tr>)}</tbody></table></div>}
+
       {report === 'collection' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Amount Collected</th></tr></thead><tbody>{topTraders.filter((row) => row.commission - row.outstanding > 0).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.commission - row.outstanding)}</td></tr>)}</tbody></table></div>}
+
       {report === 'outstanding' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Outstanding</th></tr></thead><tbody>{topTraders.filter((row) => row.outstanding > 0).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.outstanding)}</td></tr>)}</tbody></table></div>}
-      {report === 'inspection' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit No.</th><th>Trader</th><th>Status</th></tr></thead><tbody>{Object.entries(traderInspectionHistory).map(([trader, rows]) => rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{trader}</td><td><Status>{row.status}</Status></td></tr>))}</tbody></table></div>}
-      {report === 'variance' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Commission Generated</th><th>Commission Received</th><th>Variance</th></tr></thead><tbody>{topTraders.map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.commission)}</td><td>{money(row.commission - row.outstanding)}</td><td>{money(row.outstanding)}</td></tr>)}</tbody></table></div>}
-      {report === 'officer' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Inspector</th><th>Total Visits</th><th>Pending Cases</th><th>Escalated Cases</th></tr></thead><tbody>{inspectorStats.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.visits}</td><td>{row.pendingCases}</td><td>{row.escalatedCases}</td></tr>)}</tbody></table></div>}
+
+      {report === 'inspection' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Inspector</th><th>Visits</th><th>Resolved</th><th>Escalated</th><th>Pending</th><th>Average Resolution Time</th></tr></thead><tbody>{inspectorStats.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.visits}</td><td>{row.resolved}</td><td>{row.escalatedCases}</td><td>{row.pendingCases}</td><td>{row.avgResolutionHours} hrs</td></tr>)}</tbody></table></div>}
+
+      {report === 'variance' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Declared Value</th><th>System Value</th><th>Variance</th><th>Reason</th><th>Inspection Status</th></tr></thead><tbody>{varianceData.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{money(row.declared)}</td><td>{money(row.system)}</td><td>{money(row.variance)}</td><td>{row.reason}</td><td><Status>{row.inspectionStatus}</Status></td></tr>)}</tbody></table></div>}
+
+      {report === 'officer' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Officer</th><th>Department</th><th>Tasks</th><th>Completed %</th><th>Pending</th><th>Efficiency</th></tr></thead><tbody>{officerPerformance.map((row) => <tr key={row.officer}><td>{row.officer}</td><td>{row.department}</td><td>{row.tasks}</td><td>{pct(row.completedPct)}</td><td>{row.pending}</td><td>{row.efficiency}</td></tr>)}</tbody></table></div>}
     </article>
   </section>
 }
