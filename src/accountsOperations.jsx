@@ -1,0 +1,432 @@
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
+
+export const accountsOperationsNav = [
+  { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
+  { label: 'Fee Ledger', path: '/accounts/fee-ledger', icon: BookOpen },
+  { label: 'Manual Payment Entry', path: '/accounts/manual-payment', icon: Banknote },
+  { label: 'Reconciliation Dashboard', path: '/accounts/reconciliation', icon: GitCompare },
+  { label: 'Receipt Management', path: '/accounts/receipts', icon: Receipt },
+  { label: 'Trader Master', path: '/accounts/trader-master', icon: Users },
+  { label: 'Monthly Closing Report', path: '/accounts/monthly-closing', icon: CalendarCheck },
+  { label: 'Notifications', path: '/accounts/notifications', icon: Bell },
+]
+
+const currentClerk = { name: 'Priya Deshmukh' }
+const paymentModes = ['NEFT', 'RTGS', 'Cheque', 'Offline Bank Transfer']
+const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const todayLabel = () => new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+
+const traderMaster = [
+  { name: 'Shree Ganesh Dry Fruits', license: 'APMC/DF/2018/214', shopNumber: 'Shop A-124', gstin: '27AAECS1234F1Z5', mobile: '98765 43210', address: 'Gala 12, APMC Dry Fruit Market, Vashi', category: 'Licensed Trader · Dry Fruits', status: 'Active' },
+  { name: 'Vardhman Spices', license: 'APMC/SP/2020/088', shopNumber: 'Shop B-018', gstin: '27AABCV5678G1Z2', mobile: '98221 44567', address: 'Gala 5, APMC Spices Market, Vashi', category: 'Licensed Trader · Spices', status: 'Active' },
+  { name: 'Mahalaxmi Foods', license: 'APMC/DF/2015/097', shopNumber: 'Shop C-032', gstin: '27AACFM9012H1Z8', mobile: '90210 33218', address: 'Gala 8, APMC Dry Fruit Market, Vashi', category: 'Licensed Trader · Dry Fruits', status: 'Active' },
+  { name: 'Konkan Cashew House', license: 'APMC/DF/2019/145', shopNumber: 'Shop D-011', gstin: '27AADCK3456J1Z4', mobile: '99870 12456', address: 'Gala 21, APMC Dry Fruit Market, Vashi', category: 'Licensed Trader · Dry Fruits', status: 'Active' },
+  { name: 'Sindhu Spice Traders', license: 'APMC/SP/2021/063', shopNumber: 'Shop A-206', gstin: '27AAFCS7890K1Z1', mobile: '98111 22334', address: 'Gala 3, APMC Spices Market, Vashi', category: 'Licensed Trader · Spices', status: 'Active' },
+]
+
+let ledgerRows = [
+  { id: 'LG-1', trader: 'Shree Ganesh Dry Fruits', license: 'APMC/DF/2018/214', month: 'August 2026', statementNumber: 'CS-2026-9001', grossSales: 1576800, localPurchase: 0, netSales: 1576800, marketFee: 11826, governmentFee: 7884, totalPayable: 19710, amountPaid: 0, outstanding: 19710, paymentDate: '', paymentStatus: 'Pending' },
+  { id: 'LG-2', trader: 'Shree Ganesh Dry Fruits', license: 'APMC/DF/2018/214', month: 'July 2026', statementNumber: 'CS-2026-9000', grossSales: 448800, localPurchase: 48800, netSales: 400000, marketFee: 3000, governmentFee: 2000, totalPayable: 5000, amountPaid: 5000, outstanding: 0, paymentDate: '25 Jul 2026', paymentStatus: 'Paid' },
+  { id: 'LG-3', trader: 'Vardhman Spices', license: 'APMC/SP/2020/088', month: 'August 2026', statementNumber: 'CS-2026-9002', grossSales: 850000, localPurchase: 20000, netSales: 830000, marketFee: 6225, governmentFee: 4150, totalPayable: 10375, amountPaid: 10400, outstanding: 0, paymentDate: '06 Aug 2026', paymentStatus: 'Paid' },
+  { id: 'LG-4', trader: 'Mahalaxmi Foods', license: 'APMC/DF/2015/097', month: 'August 2026', statementNumber: 'CS-2026-9003', grossSales: 620000, localPurchase: 0, netSales: 620000, marketFee: 4650, governmentFee: 3100, totalPayable: 7750, amountPaid: 3000, outstanding: 4750, paymentDate: '05 Aug 2026', paymentStatus: 'Partial' },
+  { id: 'LG-5', trader: 'Konkan Cashew House', license: 'APMC/DF/2019/145', month: 'August 2026', statementNumber: 'CS-2026-9004', grossSales: 310000, localPurchase: 0, netSales: 310000, marketFee: 2325, governmentFee: 1550, totalPayable: 3875, amountPaid: 0, outstanding: 3875, paymentDate: '', paymentStatus: 'Pending' },
+  { id: 'LG-6', trader: 'Sindhu Spice Traders', license: 'APMC/SP/2021/063', month: 'August 2026', statementNumber: 'CS-2026-9005', grossSales: 176000, localPurchase: 0, netSales: 176000, marketFee: 1320, governmentFee: 880, totalPayable: 2200, amountPaid: 2200, outstanding: 0, paymentDate: '06 Aug 2026', paymentStatus: 'Paid' },
+]
+const ledgerListeners = new Set()
+function ledgerNotify() { ledgerListeners.forEach((fn) => fn()) }
+function ledgerSubscribe(fn) { ledgerListeners.add(fn); return () => ledgerListeners.delete(fn) }
+function getLedger() { return ledgerRows }
+function useLedger() { return useSyncExternalStore(ledgerSubscribe, getLedger) }
+function updateLedgerRow(statementNumber, patch) { ledgerRows = ledgerRows.map((row) => row.statementNumber === statementNumber ? { ...row, ...patch } : row); ledgerNotify() }
+function reconciliationStatus(row) { if (row.amountPaid <= 0) return 'Pending'; if (row.amountPaid < row.totalPayable) return 'Short Payment'; if (row.amountPaid > row.totalPayable) return 'Over Payment'; return 'Matched' }
+
+let paymentSeq = 6
+let paymentRows = [
+  { id: 'PM-1', trader: 'Shree Ganesh Dry Fruits', statementNumber: 'CS-2026-9000', amount: 5000, method: 'ICICI QR', bankName: 'ICICI Bank', reference: 'ICICI-TXN-88341987', paymentDate: '25 Jul 2026', recordedBy: 'System (Auto-Reconciled)', status: 'Auto-Reconciled' },
+  { id: 'PM-2', trader: 'Vardhman Spices', statementNumber: 'CS-2026-9002', amount: 10400, method: 'NEFT', bankName: 'HDFC Bank', reference: 'NEFT-VS-08061140', paymentDate: '06 Aug 2026', recordedBy: 'Priya Deshmukh', status: 'Recorded' },
+  { id: 'PM-3', trader: 'Mahalaxmi Foods', statementNumber: 'CS-2026-9003', amount: 3000, method: 'Cheque', bankName: 'Bank of Maharashtra', reference: 'CHQ-004521', paymentDate: '05 Aug 2026', recordedBy: 'Priya Deshmukh', status: 'Recorded' },
+  { id: 'PM-4', trader: 'Sindhu Spice Traders', statementNumber: 'CS-2026-9005', amount: 2200, method: 'ICICI QR', bankName: 'ICICI Bank', reference: 'ICICI-TXN-88342115', paymentDate: '06 Aug 2026', recordedBy: 'System (Auto-Reconciled)', status: 'Auto-Reconciled' },
+]
+const paymentListeners = new Set()
+function paymentNotify() { paymentListeners.forEach((fn) => fn()) }
+function paymentSubscribe(fn) { paymentListeners.add(fn); return () => paymentListeners.delete(fn) }
+function getPayments() { return paymentRows }
+function usePayments() { return useSyncExternalStore(paymentSubscribe, getPayments) }
+function addPayment(row) { paymentRows = [row, ...paymentRows]; paymentNotify() }
+function nextPaymentId() { return `PM-${paymentSeq++}` }
+
+let receiptSeq = 7005
+let receiptRows = [
+  { number: 'RCPT-2026-7001', trader: 'Shree Ganesh Dry Fruits', statementNumber: 'CS-2026-9000', amount: 5000, method: 'ICICI QR', paymentDate: '25 Jul 2026', status: 'Generated' },
+  { number: 'RCPT-2026-7002', trader: 'Vardhman Spices', statementNumber: 'CS-2026-9002', amount: 10400, method: 'NEFT', paymentDate: '06 Aug 2026', status: 'Generated' },
+  { number: 'RCPT-2026-7003', trader: 'Mahalaxmi Foods', statementNumber: 'CS-2026-9003', amount: 3000, method: 'Cheque', paymentDate: '05 Aug 2026', status: 'Generated' },
+  { number: 'RCPT-2026-7004', trader: 'Sindhu Spice Traders', statementNumber: 'CS-2026-9005', amount: 2200, method: 'ICICI QR', paymentDate: '06 Aug 2026', status: 'Generated' },
+]
+const receiptListeners = new Set()
+function receiptNotify() { receiptListeners.forEach((fn) => fn()) }
+function receiptSubscribe(fn) { receiptListeners.add(fn); return () => receiptListeners.delete(fn) }
+function getReceipts() { return receiptRows }
+function useReceipts() { return useSyncExternalStore(receiptSubscribe, getReceipts) }
+function addReceipt(row) { receiptRows = [row, ...receiptRows]; receiptNotify() }
+function nextReceiptNo() { return `RCPT-2026-${receiptSeq++}` }
+
+let auditSeq = 9
+let auditRows = [
+  { id: 'AU-1', statementNumber: 'CS-2026-9000', action: 'Payment Verified (Auto — ICICI QR)', by: 'System', date: '25 Jul 2026', time: '02:31 PM' },
+  { id: 'AU-2', statementNumber: 'CS-2026-9000', action: 'Receipt Generated', by: 'System', date: '25 Jul 2026', time: '02:31 PM' },
+  { id: 'AU-3', statementNumber: 'CS-2026-9002', action: 'Manual Payment Recorded (NEFT)', by: 'Priya Deshmukh', date: '06 Aug 2026', time: '11:05 AM' },
+  { id: 'AU-4', statementNumber: 'CS-2026-9002', action: 'Receipt Generated', by: 'Priya Deshmukh', date: '06 Aug 2026', time: '11:06 AM' },
+  { id: 'AU-5', statementNumber: 'CS-2026-9003', action: 'Manual Payment Recorded (Cheque)', by: 'Priya Deshmukh', date: '05 Aug 2026', time: '03:20 PM' },
+  { id: 'AU-6', statementNumber: 'CS-2026-9003', action: 'Receipt Generated', by: 'Priya Deshmukh', date: '05 Aug 2026', time: '03:21 PM' },
+  { id: 'AU-7', statementNumber: 'CS-2026-9005', action: 'Payment Verified (Auto — ICICI QR)', by: 'System', date: '06 Aug 2026', time: '09:15 AM' },
+  { id: 'AU-8', statementNumber: 'CS-2026-9005', action: 'Receipt Generated', by: 'System', date: '06 Aug 2026', time: '09:15 AM' },
+]
+const auditListeners = new Set()
+function auditNotify() { auditListeners.forEach((fn) => fn()) }
+function auditSubscribe(fn) { auditListeners.add(fn); return () => auditListeners.delete(fn) }
+function getAudit() { return auditRows }
+function useAudit() { return useSyncExternalStore(auditSubscribe, getAudit) }
+function pushAudit(statementNumber, action, by) { const now = new Date(); auditRows = [...auditRows, { id: `AU-${auditSeq++}`, statementNumber, action, by, date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) }]; auditNotify() }
+
+let activitySeq = 7
+let activityRows = [
+  { id: 'AC-1', type: 'Payment Received', detail: 'CS-2026-9005 · Sindhu Spice Traders · ₹2,200 via ICICI QR', date: '06 Aug 2026', time: '09:15 AM' },
+  { id: 'AC-2', type: 'Manual Payment Recorded', detail: 'CS-2026-9002 · Vardhman Spices · ₹10,400 via NEFT', date: '06 Aug 2026', time: '11:05 AM' },
+  { id: 'AC-3', type: 'Receipt Generated', detail: 'RCPT-2026-7002 · Vardhman Spices', date: '06 Aug 2026', time: '11:06 AM' },
+  { id: 'AC-4', type: 'Manual Payment Recorded', detail: 'CS-2026-9003 · Mahalaxmi Foods · ₹3,000 via Cheque', date: '05 Aug 2026', time: '03:20 PM' },
+  { id: 'AC-5', type: 'Monthly Closing Updated', detail: 'July 2026 closing summary finalized', date: '01 Aug 2026', time: '10:00 AM' },
+  { id: 'AC-6', type: 'Payment Received', detail: 'CS-2026-9000 · Shree Ganesh Dry Fruits · ₹5,000 via ICICI QR', date: '25 Jul 2026', time: '02:31 PM' },
+]
+const activityListeners = new Set()
+function activityNotify() { activityListeners.forEach((fn) => fn()) }
+function activitySubscribe(fn) { activityListeners.add(fn); return () => activityListeners.delete(fn) }
+function getActivity() { return activityRows }
+function useActivity() { return useSyncExternalStore(activitySubscribe, getActivity) }
+function pushActivity(type, detail) { const now = new Date(); activityRows = [{ id: `AC-${activitySeq++}`, type, detail, date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) }, ...activityRows]; activityNotify() }
+
+let notifications = [
+  { id: 'NT-1', title: 'Payment Received', message: 'ICICI QR payment of ₹2,200 received and auto-reconciled for Sindhu Spice Traders.', date: '06 Aug 2026', time: '09:15 AM', read: false },
+  { id: 'NT-2', title: 'Manual Payment Recorded', message: 'NEFT payment of ₹10,400 recorded for Vardhman Spices against CS-2026-9002.', date: '06 Aug 2026', time: '11:05 AM', read: false },
+  { id: 'NT-3', title: 'Receipt Generated', message: 'Receipt RCPT-2026-7002 generated for Vardhman Spices.', date: '06 Aug 2026', time: '11:06 AM', read: true },
+  { id: 'NT-4', title: 'Monthly Closing Due', message: 'Monthly closing for August 2026 is due by 05 Sep 2026.', date: '06 Aug 2026', time: '08:00 AM', read: false },
+  { id: 'NT-5', title: 'Outstanding Payment Reminder', message: '3 traders have outstanding commission payments pending for August 2026.', date: '06 Aug 2026', time: '08:05 AM', read: false },
+  { id: 'NT-6', title: 'Reconciliation Pending', message: '4 statements require reconciliation review this month.', date: '05 Aug 2026', time: '05:30 PM', read: true },
+]
+const notifListeners = new Set()
+function notifNotify() { notifListeners.forEach((fn) => fn()) }
+function notifSubscribe(fn) { notifListeners.add(fn); return () => notifListeners.delete(fn) }
+function getNotifications() { return notifications }
+function useNotifications() { return useSyncExternalStore(notifSubscribe, getNotifications) }
+function markRead(id) { notifications = notifications.map((row) => row.id === id ? { ...row, read: true } : row); notifNotify() }
+function markAllRead() { notifications = notifications.map((row) => ({ ...row, read: true })); notifNotify() }
+
+function recordManualPayment({ statementNumber, trader, amount, mode, bankName, reference, paymentDate, remarks }) {
+  const row = ledgerRows.find((item) => item.statementNumber === statementNumber)
+  const amountPaid = row.amountPaid + amount
+  const outstanding = Math.max(0, row.totalPayable - amountPaid)
+  const paymentStatus = amountPaid <= 0 ? 'Pending' : outstanding <= 0 ? 'Paid' : 'Partial'
+  updateLedgerRow(statementNumber, { amountPaid, outstanding, paymentStatus, paymentDate })
+  const payment = { id: nextPaymentId(), trader, statementNumber, amount, method: mode, bankName, reference, paymentDate, recordedBy: currentClerk.name, status: 'Recorded', remarks }
+  addPayment(payment)
+  const receipt = { number: nextReceiptNo(), trader, statementNumber, amount, method: mode, paymentDate, status: 'Generated' }
+  addReceipt(receipt)
+  pushAudit(statementNumber, `Manual Payment Recorded (${mode})`, currentClerk.name)
+  pushAudit(statementNumber, 'Receipt Generated', currentClerk.name)
+  pushActivity('Manual Payment Recorded', `${statementNumber} · ${trader} · ${money(amount)} via ${mode}`)
+  pushActivity('Receipt Generated', `${receipt.number} · ${trader}`)
+  return receipt
+}
+
+const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
+function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
+function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View all</ButtonLink>}</div> }
+function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Field({ label, value, type = 'text', onChange, error, placeholder, full = false, readOnly = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><input type={type} value={value} placeholder={placeholder} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
+function Select({ label, value, options, onChange, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
+function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
+function Status({ children }) {
+  const tone = ['Paid', 'Matched', 'Auto-Reconciled', 'Generated', 'Read', 'Active'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
+    : ['Short Payment'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
+    : ['Pending', 'Recorded', 'Unread', 'Info'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
+    : { background: '#fff3d8', color: '#8a5d10' }
+  return <span className="status" style={tone}>{children}</span>
+}
+
+function ledgerFor(statementNumber) { return ledgerRows.find((row) => row.statementNumber === statementNumber) }
+
+function StatementModal({ statementNumber, close }) {
+  const row = ledgerFor(statementNumber)
+  return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={close}><X size={19}/></button>
+    <div className="modal-pass-head"><div><p>APMC VASHI · COMMISSION STATEMENT</p><h2>{row.statementNumber}</h2><span>{row.trader} · {row.month}</span></div></div>
+    <div className="modal-pass-grid">
+      <PassItem label="Gross Sales" value={money(row.grossSales)}/><PassItem label="Local Purchase" value={money(row.localPurchase)}/><PassItem label="Net Commissionable Sales" value={money(row.netSales)}/>
+      <PassItem label="APMC Market Fee (0.75%)" value={money(row.marketFee)}/><PassItem label="Government Fee (0.50%)" value={money(row.governmentFee)}/><PassItem label="Total Payable" value={money(row.totalPayable)}/>
+      <PassItem label="Amount Paid" value={money(row.amountPaid)}/><PassItem label="Outstanding Amount" value={money(row.outstanding)}/><PassItem label="Payment Status" value={row.paymentStatus}/>
+    </div>
+    <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><button className="button primary" onClick={close}>Close</button></div>
+  </section></div>
+}
+
+function LedgerDetailModal({ statementNumber, close }) {
+  const payments = usePayments()
+  const receipts = useReceipts()
+  const audit = useAudit()
+  const row = ledgerFor(statementNumber)
+  const trader = traderMaster.find((item) => item.name === row.trader)
+  const rowPayments = payments.filter((item) => item.statementNumber === statementNumber)
+  const rowReceipts = receipts.filter((item) => item.statementNumber === statementNumber)
+  const rowAudit = audit.filter((item) => item.statementNumber === statementNumber)
+  return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth: '900px' }}><button className="modal-close" onClick={close}><X size={19}/></button>
+    <div className="modal-pass-head"><div><p>APMC VASHI · PAYMENT DETAILS</p><h2>{row.trader}</h2><span>{row.statementNumber} · {row.month} · License {row.license}</span></div></div>
+    <div style={{ padding: '0 1.4rem 1.4rem', display: 'grid', gap: '1rem' }}>
+      <div className="verification-groups">
+        <section className="verify-group"><h3>Trader Information</h3><div className="read-only"><span>Trader</span><strong>{row.trader}</strong></div><div className="read-only"><span>License Number</span><strong>{row.license}</strong></div><div className="read-only"><span>Shop</span><strong>{trader?.shopNumber || '—'}</strong></div><div className="read-only"><span>Mobile</span><strong>{trader?.mobile || '—'}</strong></div></section>
+        <section className="verify-group"><h3>Statement Summary</h3><div className="read-only"><span>Statement Number</span><strong>{row.statementNumber}</strong></div><div className="read-only"><span>Gross Sales</span><strong>{money(row.grossSales)}</strong></div><div className="read-only"><span>Local Purchase</span><strong>{money(row.localPurchase)}</strong></div><div className="read-only"><span>Net Commissionable Sales</span><strong>{money(row.netSales)}</strong></div></section>
+      </div>
+      <div className="verification-groups">
+        <section className="verify-group"><h3>Fee Breakup</h3><div className="read-only"><span>APMC Fee (0.75%)</span><strong>{money(row.marketFee)}</strong></div><div className="read-only"><span>Government Fee (0.50%)</span><strong>{money(row.governmentFee)}</strong></div><div className="read-only"><span>Total Payable</span><strong>{money(row.totalPayable)}</strong></div><div className="read-only"><span>Outstanding Balance</span><strong>{money(row.outstanding)}</strong></div></section>
+        <section className="verify-group"><h3>Receipt Number(s)</h3>{rowReceipts.length ? rowReceipts.map((receipt) => <div className="read-only" key={receipt.number}><span>{receipt.number} · {receipt.paymentDate}</span><strong>{money(receipt.amount)} · {receipt.method}</strong></div>) : <div className="read-only"><span>No receipts generated yet.</span></div>}</section>
+      </div>
+      <article className="panel">
+        <PanelTitle title="Payment History (QR or Manual)" note="All payments recorded against this statement"/>
+        {rowPayments.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Method</th><th>Amount</th><th>Bank</th><th>Reference</th><th>Date</th><th>Recorded By</th><th>Status</th></tr></thead><tbody>{rowPayments.map((payment) => <tr key={payment.id}><td>{payment.method}</td><td>{money(payment.amount)}</td><td>{payment.bankName}</td><td>{payment.reference}</td><td>{payment.paymentDate}</td><td>{payment.recordedBy}</td><td><Status>{payment.status}</Status></td></tr>)}</tbody></table></div> : <p className="muted">No payments recorded yet.</p>}
+      </article>
+      <article className="panel">
+        <PanelTitle title="Audit Trail" note="Who recorded or verified this statement, and when"/>
+        <div className="timeline">{rowAudit.length ? rowAudit.map((entry) => <div key={entry.id}><i className="dot blue"/><strong>{entry.action}</strong><span>{entry.by} · {entry.date}, {entry.time}</span></div>) : <div><i className="dot blue"/><strong>No audit events recorded yet.</strong></div>}</div>
+      </article>
+    </div>
+    <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><button className="button primary" onClick={close}>Close</button></div>
+  </section></div>
+}
+
+export function AccountsDashboard() {
+  const ledger = useLedger()
+  const payments = usePayments()
+  const receipts = useReceipts()
+  const activity = useActivity()
+  const today = todayLabel()
+  const todaysCollection = payments.filter((row) => row.paymentDate === today).reduce((sum, row) => sum + row.amount, 0)
+  const augustLedger = ledger.filter((row) => row.month === 'August 2026')
+  const outstandingCommission = augustLedger.reduce((sum, row) => sum + row.outstanding, 0)
+  const pendingReconciliation = augustLedger.filter((row) => reconciliationStatus(row) !== 'Matched').length
+  const receiptsToday = receipts.filter((row) => row.paymentDate === today).length
+  return <section>
+    <Head title="Accounts Dashboard"/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Today's Collection" value={money(todaysCollection)} note="Payments recorded today"/>
+      <Kpi label="Outstanding Commission" value={money(outstandingCommission)} note="Across all traders this month"/>
+      <Kpi label="Pending Reconciliation" value={String(pendingReconciliation).padStart(2, '0')} note="Statements needing review"/>
+      <Kpi label="Receipts Generated Today" value={String(receiptsToday).padStart(2, '0')} note="Digital receipts issued"/>
+    </div>
+    <div className="ops-grid">
+      <article className="panel"><PanelTitle title="Recent Activity" note="Payments, receipts, manual entries and closing updates"/><div className="timeline">{activity.slice(0, 6).map((row) => <div key={row.id}><i className={`dot ${row.type === 'Payment Received' ? 'green' : row.type === 'Manual Payment Recorded' ? 'amber' : 'blue'}`}/><strong>{row.type} · {row.detail}</strong><span>{row.date} · {row.time}</span></div>)}</div></article>
+      <article className="panel"><PanelTitle title="Quick actions" note="Common financial tasks"/><div className="quick-actions">
+        <ButtonLink primary to="/accounts/fee-ledger"><BookOpen size={17}/> Open Fee Ledger</ButtonLink>
+        <ButtonLink to="/accounts/manual-payment"><Banknote size={17}/> Record Manual Payment</ButtonLink>
+        <ButtonLink to="/accounts/monthly-closing"><CalendarCheck size={17}/> Open Monthly Closing Report</ButtonLink>
+      </div></article>
+    </div>
+  </section>
+}
+
+export function FeeLedger() {
+  const ledger = useLedger()
+  const receipts = useReceipts()
+  const navigate = useNavigate()
+  const [statementView, setStatementView] = useState(null)
+  const [ledgerView, setLedgerView] = useState(null)
+  const downloadReceipt = (row) => { const receipt = receipts.find((item) => item.statementNumber === row.statementNumber); if (!receipt) return; const file = new Blob([`${receipt.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(receipt.amount)}\nMethod: ${receipt.method}\nDate: ${receipt.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  return <section>
+    <Head title="Fee Ledger" description="Single source of truth for every trader's financial status."/>
+    <article className="panel">
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Commissionable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setLedgerView(row.statementNumber)}>View Ledger</button><button className="link-button" onClick={() => setStatementView(row.statementNumber)}>View Statement</button><button title="Download Receipt" onClick={() => downloadReceipt(row)}><Download size={15}/></button>{(row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial') && <button className="link-button" onClick={() => navigate(`/accounts/manual-payment?trader=${encodeURIComponent(row.trader)}&statement=${encodeURIComponent(row.statementNumber)}`)}>Record Manual Payment</button>}</td></tr>)}</tbody></table></div>
+    </article>
+    {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
+    {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
+  </section>
+}
+
+export function ManualPaymentEntry() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const ledger = useLedger()
+  const payable = ledger.filter((row) => row.outstanding > 0)
+  const queryStatement = searchParams.get('statement')
+  const queryTrader = searchParams.get('trader')
+  const initialKey = useMemo(() => { const match = payable.find((row) => row.statementNumber === queryStatement || row.trader === queryTrader); return match ? match.statementNumber : payable[0]?.statementNumber || '' }, [])
+  const [selectedKey, setSelectedKey] = useState(initialKey)
+  const selected = ledger.find((row) => row.statementNumber === selectedKey)
+  const [amount, setAmount] = useState('')
+  const [mode, setMode] = useState(paymentModes[0])
+  const [bankName, setBankName] = useState('')
+  const [reference, setReference] = useState('')
+  const [paymentDate, setPaymentDate] = useState(todayKey())
+  const [remarks, setRemarks] = useState('')
+  const [errors, setErrors] = useState({})
+  const [receiptResult, setReceiptResult] = useState(null)
+  const validate = () => {
+    const next = {}
+    if (!selected) next.trader = 'Select a trader with an outstanding balance.'
+    if (!amount || Number(amount) <= 0) next.amount = 'Enter payment amount.'
+    if (!bankName.trim()) next.bankName = 'Enter bank name.'
+    if (!reference.trim()) next.reference = 'Enter transaction reference / UTR.'
+    if (!paymentDate) next.paymentDate = 'Select payment date.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const receipt = recordManualPayment({ statementNumber: selected.statementNumber, trader: selected.trader, amount: Number(amount), mode, bankName: bankName.trim(), reference: reference.trim(), paymentDate: new Date(paymentDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), remarks: remarks.trim() })
+    setReceiptResult(receipt)
+    reset()
+  }
+  const reset = () => { setAmount(''); setBankName(''); setReference(''); setPaymentDate(todayKey()); setRemarks(''); setErrors({}) }
+  return <section>
+    <Head title="Manual Payment Entry" description="Record exceptional payments received outside the ICICI QR payment flow (NEFT, RTGS, Cheque, Offline Bank Transfer)."/>
+    <section className="ops-section">
+      <div className="form-grid">
+        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Trader *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{payable.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.trader} · {row.statementNumber} · Outstanding {money(row.outstanding)}</option>)}</select>{errors.trader && <small className="field-error">{errors.trader}</small>}</label>
+        {selected ? <>
+          <Field label="Statement Number *" value={selected.statementNumber} readOnly/>
+          <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly/>
+        </> : <div style={{ gridColumn: '1 / -1' }}><p className="muted">No traders currently have an outstanding balance.</p></div>}
+        <Field label="Payment Amount *" type="number" value={amount} onChange={setAmount} error={errors.amount} placeholder="10400"/>
+        <Select label="Payment Mode *" value={mode} options={paymentModes} onChange={setMode}/>
+        <Field label="Bank Name *" value={bankName} onChange={setBankName} error={errors.bankName} placeholder="HDFC Bank"/>
+        <Field label="Transaction Reference / UTR *" value={reference} onChange={setReference} error={errors.reference} placeholder="NEFT-VS-08061140"/>
+        <Field label="Payment Date *" type="date" value={paymentDate} onChange={setPaymentDate} error={errors.paymentDate}/>
+        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add any observation"/></label>
+      </div>
+    </section>
+    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+      <button className="button primary" type="button" onClick={save} disabled={!selected}><CheckCircle2 size={18}/> Save</button>
+      <button className="button secondary" type="button" onClick={reset}>Reset</button>
+      <button className="button secondary" type="button" onClick={() => navigate('/accounts/fee-ledger')}>Cancel</button>
+    </div>
+    {receiptResult && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal exit-success"><button className="modal-close" onClick={() => setReceiptResult(null)}><X size={19}/></button>
+      <div className="success-head"><CheckCircle2 size={42}/><div><p>PAYMENT RECORDED</p><h2>Manual Payment Saved Successfully</h2><span>The fee ledger, receipt register and reports have been updated.</span></div></div>
+      <div className="modal-pass-grid"><PassItem label="Receipt Number" value={receiptResult.number}/><PassItem label="Trader" value={receiptResult.trader}/><PassItem label="Statement Number" value={receiptResult.statementNumber}/><PassItem label="Amount" value={money(receiptResult.amount)}/><PassItem label="Method" value={receiptResult.method}/><PassItem label="Payment Date" value={receiptResult.paymentDate}/></div>
+      <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print Receipt</button><ButtonLink to="/accounts/fee-ledger">Return to Fee Ledger</ButtonLink><button className="button primary" onClick={() => setReceiptResult(null)}>Record Another Payment</button></div>
+    </section></div>}
+  </section>
+}
+
+export function ReconciliationDashboard() {
+  const ledger = useLedger()
+  const [statementView, setStatementView] = useState(null)
+  const [ledgerView, setLedgerView] = useState(null)
+  return <section>
+    <Head title="Reconciliation Dashboard" description="Financial comparison between commission generated and commission received."/>
+    <article className="panel">
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Commission Generated</th><th>Commission Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button className="link-button" onClick={() => setLedgerView(row.statementNumber)}>View Ledger</button><button className="link-button" onClick={() => setStatementView(row.statementNumber)}>View Statement</button></td></tr>)}</tbody></table></div>
+    </article>
+    {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
+    {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
+  </section>
+}
+
+export function ReceiptManagement() {
+  const receipts = useReceipts()
+  const [filters, setFilters] = useState({ search: '', method: 'All Methods', status: 'All Statuses' })
+  const [resent, setResent] = useState(null)
+  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const filtered = useMemo(() => receipts.filter((row) => `${row.number} ${row.trader} ${row.statementNumber}`.toLowerCase().includes(filters.search.toLowerCase()) && (filters.method === 'All Methods' || row.method === filters.method) && (filters.status === 'All Statuses' || row.status === filters.status)), [receipts, filters])
+  const download = (row) => { const file = new Blob([`${row.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(row.amount)}\nMethod: ${row.method}\nDate: ${row.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.number}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const resend = (row) => { setResent(row.number); pushActivity('Receipt Generated', `${row.number} re-sent to ${row.trader}`) }
+  const clear = () => setFilters({ search: '', method: 'All Methods', status: 'All Statuses' })
+  return <section>
+    <Head title="Receipt Management" description="Central repository of all payment receipts."/>
+    {resent && <div className="success-banner"><CheckCircle2 size={19}/> Receipt {resent} re-sent to the trader's registered contact.</div>}
+    <article className="panel">
+      <div className="filters extended-filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search receipt, trader or statement" value={filters.search} onChange={(event) => change('search', event.target.value)}/></label>
+        <label>Method<select value={filters.method} onChange={(event) => change('method', event.target.value)}><option>All Methods</option><option>ICICI QR</option>{paymentModes.map((mode) => <option key={mode}>{mode}</option>)}</select></label>
+        <label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>All Statuses</option><option>Generated</option></select></label>
+        <button className="button secondary" onClick={clear}>Clear filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt Number</th><th>Trader</th><th>Statement Number</th><th>Payment Amount</th><th>Payment Method</th><th>Payment Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.number}><td>{row.number}</td><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.paymentDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download PDF" onClick={() => download(row)}><Download size={15}/></button><button title="Re-send Receipt" onClick={() => resend(row)}><Send size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {receipts.length} receipts</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
+    </article>
+  </section>
+}
+
+export function TraderMasterView() {
+  const [search, setSearch] = useState('')
+  const filtered = traderMaster.filter((row) => `${row.name} ${row.license} ${row.gstin}`.toLowerCase().includes(search.toLowerCase()))
+  return <section>
+    <Head title="Trader Master" description="Read-only trader reference used for verification during reconciliation."/>
+    <article className="panel">
+      <div className="filters"><label className="filter-search"><Search size={17}/><input placeholder="Search trader, license or GSTIN" value={search} onChange={(event) => setSearch(event.target.value)}/></label></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader Name</th><th>License Number</th><th>Shop Number</th><th>GSTIN</th><th>Mobile</th><th>Shop Address</th><th>Trader Category</th><th>Status</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.license}</td><td>{row.shopNumber}</td><td>{row.gstin}</td><td>{row.mobile}</td><td>{row.address}</td><td>{row.category}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
+  </section>
+}
+
+const commodityCollection = [
+  { commodity: 'Cashew W320', sales: 508400, fee: 6355 },
+  { commodity: 'Black Pepper', sales: 383400, fee: 4793 },
+  { commodity: 'Almonds Mamra', sales: 861000, fee: 10763 },
+  { commodity: 'Turmeric Fingers', sales: 292800, fee: 3660 },
+]
+
+export function MonthlyClosingReport() {
+  const ledger = useLedger()
+  const months = useMemo(() => [...new Set(ledger.map((row) => row.month))].sort((a, b) => new Date(`1 ${b}`) - new Date(`1 ${a}`)), [ledger])
+  const [month, setMonth] = useState(months[0])
+  const [report, setReport] = useState('trader')
+  const rows = ledger.filter((row) => row.month === month)
+  const totalGross = rows.reduce((sum, row) => sum + row.grossSales, 0)
+  const totalGenerated = rows.reduce((sum, row) => sum + row.totalPayable, 0)
+  const marketFeeCollected = rows.reduce((sum, row) => sum + (row.totalPayable > 0 ? (row.marketFee / row.totalPayable) * row.amountPaid : 0), 0)
+  const governmentFeeCollected = rows.reduce((sum, row) => sum + (row.totalPayable > 0 ? (row.governmentFee / row.totalPayable) * row.amountPaid : 0), 0)
+  const totalCollection = rows.reduce((sum, row) => sum + row.amountPaid, 0)
+  const outstandingCollection = rows.reduce((sum, row) => sum + row.outstanding, 0)
+  const manualPayments = rows.length
+  const pendingReconciliation = rows.filter((row) => reconciliationStatus(row) !== 'Matched').length
+  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - Monthly Closing Report\n${month}\nTotal Gross Sales: ${money(totalGross)}\nTotal Commission Generated: ${money(totalGenerated)}\nAPMC Market Fee Collection: ${money(marketFeeCollected)}\nGovernment Fee Collection: ${money(governmentFeeCollected)}\nTotal Collection: ${money(totalCollection)}\nOutstanding Collection: ${money(outstandingCollection)}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `Monthly-Closing-${month.replace(' ', '-')}.${format}`; link.click(); URL.revokeObjectURL(link.href) }
+  return <section>
+    <Head title="Monthly Closing Report"><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> Export PDF</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Export Excel</button></Head>
+    <div className="dashboard-filters"><label>Month<select value={month} onChange={(event) => setMonth(event.target.value)}>{months.map((option) => <option key={option}>{option}</option>)}</select></label></div>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Total Gross Sales" value={money(totalGross)} note="All traders this month"/>
+      <Kpi label="Total Commission Generated" value={money(totalGenerated)} note="APMC + Government fee billed"/>
+      <Kpi label="APMC Market Fee Collection" value={money(marketFeeCollected)} note="0.75% portion received"/>
+      <Kpi label="Government Fee Collection" value={money(governmentFeeCollected)} note="0.50% portion received"/>
+    </div>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: '.75rem' }}>
+      <Kpi label="Total Collection" value={money(totalCollection)} note="Amount received"/>
+      <Kpi label="Outstanding Collection" value={money(outstandingCollection)} note="Amount pending"/>
+      <Kpi label="Manual Payments" value={String(manualPayments).padStart(2, '0')} note="Statements this month"/>
+      <Kpi label="Pending Reconciliation" value={String(pendingReconciliation).padStart(2, '0')} note="Not yet matched"/>
+    </div>
+    <article className="panel">
+      <div className="filters">
+        {[['trader', 'Trader-wise Collection'], ['commodity', 'Commodity-wise Collection'], ['outstanding', 'Outstanding Report'], ['collection', 'Collection Report'], ['variance', 'Variance Report']].map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}
+      </div>
+      {report === 'trader' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td><Status>{row.paymentStatus}</Status></td></tr>)}</tbody></table></div>}
+      {report === 'commodity' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Sales Value</th><th>Fee Generated</th></tr></thead><tbody>{commodityCollection.map((row) => <tr key={row.commodity}><td>{row.commodity}</td><td>{money(row.sales)}</td><td>{money(row.fee)}</td></tr>)}</tbody></table></div>}
+      {report === 'outstanding' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Statement Number</th><th>Outstanding Amount</th><th>Status</th></tr></thead><tbody>{rows.filter((row) => row.outstanding > 0).map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.outstanding)}</td><td><Status>{row.paymentStatus}</Status></td></tr>)}</tbody></table></div>}
+      {report === 'collection' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Statement Number</th><th>Amount Paid</th><th>Payment Date</th></tr></thead><tbody>{rows.filter((row) => row.amountPaid > 0).map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.amountPaid)}</td><td>{row.paymentDate}</td></tr>)}</tbody></table></div>}
+      {report === 'variance' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Commission Generated</th><th>Commission Received</th><th>Variance</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td></tr>)}</tbody></table></div>}
+    </article>
+  </section>
+}
+
+export function AccountsNotifications() {
+  const list = useNotifications()
+  const unreadCount = list.filter((row) => !row.read).length
+  return <section>
+    <Head title="Notifications">{unreadCount > 0 && <button className="button secondary" onClick={markAllRead}>Mark all as read</button>}</Head>
+    <article className="panel">
+      <div style={{ display: 'grid', gap: '.6rem' }}>
+        {list.map((row) => <div key={row.id} onClick={() => markRead(row.id)} style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start', padding: '.85rem 1rem', background: row.read ? 'transparent' : '#f4f8f7', border: '1px solid #e0ebe8', borderRadius: '7px' }}>
+          <div><strong style={{ display: 'block', fontSize: '.85rem', color: '#28484e' }}>{row.title}</strong><span style={{ fontSize: '.78rem', color: '#647d7f' }}>{row.message}</span><small style={{ display: 'block', marginTop: '.3rem', fontSize: '.68rem', color: '#8a9999' }}>{row.date} · {row.time}</small></div>
+          <Status>{row.read ? 'Read' : 'Unread'}</Status>
+        </div>)}
+      </div>
+    </article>
+  </section>
+}
