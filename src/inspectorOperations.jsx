@@ -83,7 +83,7 @@ function Status({ children }) {
   const tone = ['Submitted', 'Cleared', 'Reviewed', 'Success'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Escalated', 'Failed'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Draft', 'Open', 'Info'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
-    : { background: '#fff3d8', color: '#8a5d10' }
+    : { background: '#fff3d8', color: '#b45309' }
   return <span className="status" style={tone}>{children}</span>
 }
 

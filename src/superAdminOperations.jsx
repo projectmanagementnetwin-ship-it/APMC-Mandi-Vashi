@@ -272,8 +272,6 @@ const translationEntries = [
   { key: 'superAdmin.license', module: 'Super Admin', en: 'License Management', hi: 'लाइसेंस प्रबंधन', mr: 'परवाना व्यवस्थापन' },
 ]
 const labelSeed = translationEntries.reduce((acc, row) => { acc.en[row.key] = row.en; acc.hi[row.key] = row.hi; acc.mr[row.key] = row.mr; return acc }, { en: {}, hi: {}, mr: {} })
-const translationModules = [...new Set(translationEntries.map((row) => row.module))]
-const LABELS_PER_PAGE = 20
 
 const integrations = [
   { id: 'INT-1', name: 'ICICI Payment Gateway', category: 'Payment', health: 'Healthy', latency: '210 ms', lastSync: '06 Aug 2026, 11:05 AM', webhook: 'Active', apiKey: 'icic_live_••••••••4f2a' },
@@ -317,7 +315,7 @@ function Status({ children }) {
   const tone = ['Active', 'Success', 'Healthy', 'Enabled', 'Published', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Locked', 'Degraded', 'Inactive', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Pending Approval', 'Scheduled', 'Info'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
-    : { background: '#fff3d8', color: '#8a5d10' }
+    : { background: '#fff3d8', color: '#b45309' }
   return <span className="status" style={tone}>{children}</span>
 }
 function Field({ label, value, onChange, type = 'text', options, full = false, readOnly = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span>{options ? <select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select> : <input type={type} value={value} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>}</label> }
@@ -794,32 +792,43 @@ export function NotificationLogs() {
 /* 8. Language Management                                                 */
 /* ---------------------------------------------------------------------- */
 
-const emptyLanguageForm = () => ({ name: '', code: '', displayName: '', direction: 'Left to Right', active: true })
+const emptyLanguageForm = () => ({ name: '', code: '', direction: 'Left to Right', status: 'Active' })
 
 export function LanguageManagement() {
   const [rows, setRows] = useState(languages)
-  const [editingLang, setEditingLang] = useState(null)
-  const [labels, setLabels] = useState({})
-  const [labelSearch, setLabelSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [previewLang, setPreviewLang] = useState(null)
-  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(emptyLanguageForm())
   const [errors, setErrors] = useState({})
+  const [previewLang, setPreviewLang] = useState(null)
   const [toast, setToast] = useState('')
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const openEdit = (row) => { setEditingLang(row); setLabels({ ...(labelSeed[row.code] || {}) }); setLabelSearch(''); setPage(1) }
-  const filteredEntries = translationEntries.filter((entry) => `${entry.key} ${entry.en} ${entry.module}`.toLowerCase().includes(labelSearch.toLowerCase()))
-  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / LABELS_PER_PAGE))
-  const pageEntries = filteredEntries.slice((page - 1) * LABELS_PER_PAGE, page * LABELS_PER_PAGE)
-  const saveLabels = () => {
-    labelSeed[editingLang.code] = { ...(labelSeed[editingLang.code] || {}), ...labels }
-    const filled = translationEntries.filter((entry) => (labelSeed[editingLang.code][entry.key] || '').trim()).length
-    languages = languages.map((row) => row.code === editingLang.code ? { ...row, completion: Math.round((filled / translationEntries.length) * 100) } : row)
-    setRows(languages)
-    pushAudit({ module: 'Language Management', action: 'Labels Updated', oldValue: '—', newValue: editingLang.name, market: '—', remarks: `Translation labels updated for ${editingLang.name}.` })
-    setToast('Translation updated successfully.')
-    setEditingLang(null)
+  const openNew = () => { setEditing({ isNew: true }); setForm(emptyLanguageForm()); setErrors({}) }
+  const openEdit = (row) => { setEditing({ isNew: false, originalCode: row.code }); setForm({ name: row.name, code: row.code, direction: row.direction || 'Left to Right', status: row.status }); setErrors({}) }
+  const closeModal = () => setEditing(null)
+  const validate = () => {
+    const next = {}
+    if (!form.name.trim()) next.name = 'Enter a language name.'
+    if (!form.code.trim()) next.code = 'Enter a language code.'
+    else if (languages.some((row) => row.code === form.code.trim().toLowerCase() && row.code !== editing?.originalCode)) next.code = 'This language code already exists.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const code = form.code.trim().toLowerCase()
+    if (editing.isNew) {
+      const row = { code, name: form.name.trim(), direction: form.direction, completion: 0, status: form.status }
+      languages = [...languages, row]; setRows(languages)
+      labelSeed[code] = Object.fromEntries(translationEntries.map((entry) => [entry.key, '']))
+      pushAudit({ module: 'Language Management', action: 'Language Added', oldValue: '—', newValue: row.name, market: '—', remarks: `${row.name} (${code.toUpperCase()}) added to the portal.` })
+      setToast('Language added successfully.')
+    } else {
+      if (code !== editing.originalCode) { labelSeed[code] = labelSeed[editing.originalCode] || {}; delete labelSeed[editing.originalCode] }
+      languages = languages.map((row) => row.code === editing.originalCode ? { ...row, code, name: form.name.trim(), direction: form.direction, status: form.status } : row)
+      setRows(languages)
+      pushAudit({ module: 'Language Management', action: 'Language Updated', oldValue: editing.originalCode.toUpperCase(), newValue: form.name.trim(), market: '—', remarks: `Language details updated for ${form.name.trim()}.` })
+      setToast('Language updated successfully.')
+    }
+    closeModal()
   }
   const triggerImport = (row) => {
     const input = document.createElement('input')
@@ -835,54 +844,24 @@ export function LanguageManagement() {
     const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.code}-translations.json`; link.click(); URL.revokeObjectURL(link.href)
     setToast(`Translation file exported for ${row.name}.`)
   }
-  const openNewLanguage = () => { setForm(emptyLanguageForm()); setErrors({}); setCreating(true) }
-  const validateLanguage = () => {
-    const next = {}
-    if (!form.name.trim()) next.name = 'Enter a language name.'
-    if (!form.code.trim()) next.code = 'Enter a language code.'
-    else if (languages.some((row) => row.code === form.code.trim().toLowerCase())) next.code = 'This language code already exists.'
-    if (!form.displayName.trim()) next.displayName = 'Enter a display name.'
-    return next
-  }
-  const createLanguage = () => {
-    const next = validateLanguage(); setErrors(next); if (Object.keys(next).length) return
-    const code = form.code.trim().toLowerCase()
-    const row = { code, name: form.name.trim(), displayName: form.displayName.trim(), direction: form.direction, completion: 0, status: form.active ? 'Active' : 'Inactive' }
-    languages = [...languages, row]; setRows(languages)
-    labelSeed[code] = Object.fromEntries(translationEntries.map((entry) => [entry.key, '']))
-    pushAudit({ module: 'Language Management', action: 'Language Added', oldValue: '—', newValue: row.name, market: '—', remarks: `${row.name} (${code.toUpperCase()}) added to the portal.` })
-    setToast('Language added successfully.')
-    setCreating(false)
-  }
   return <section>
-    <Head title="Language Management" description="Manage portal translations across every module."><button className="button primary" onClick={openNewLanguage}><Globe2 size={16}/> Add Language</button></Head>
+    <Head title="Language Management" description="Manage the languages available across the portal."><button className="button primary" onClick={openNew}><Globe2 size={16}/> Add Language</button></Head>
     {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Direction</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.direction || 'Left to Right'}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit Labels" onClick={() => openEdit(row)}>Edit Labels</button><button title="Import" onClick={() => triggerImport(row)}>Import</button><button title="Export" onClick={() => exportLang(row)}><Download size={15}/></button><button title="Preview" onClick={() => setPreviewLang(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Language</th><th>Code</th><th>Direction</th><th>Translation Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row) => <tr key={row.code}><td>{row.name}</td><td>{row.code.toUpperCase()}</td><td>{row.direction || 'Left to Right'}</td><td>{row.completion}%</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title="Import" onClick={() => triggerImport(row)}>Import</button><button title="Export" onClick={() => exportLang(row)}><Download size={15}/></button><button title="Preview" onClick={() => setPreviewLang(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
-    {editingLang && <ScrollModal eyebrow="APMC SUPER ADMIN · LANGUAGE MANAGEMENT" title={`Edit Labels — ${editingLang.name}`} subtitle={`${translationEntries.length} portal labels across ${translationModules.length} modules`} close={() => setEditingLang(null)} actions={<><button className="button secondary" onClick={() => setEditingLang(null)}>Cancel</button><button className="button primary" onClick={saveLabels}>Save</button></>}>
-      <label className="filter-search" style={{ width: '100%' }}><Search size={17}/><input placeholder="Search translation keys, English text or module" value={labelSearch} onChange={(event) => { setLabelSearch(event.target.value); setPage(1) }}/></label>
-      <div className="form-grid">{pageEntries.map((entry) => <Field key={entry.key} label={`${entry.en} · ${entry.module}`} value={labels[entry.key] ?? ''} onChange={(next) => setLabels((current) => ({ ...current, [entry.key]: next }))}/>)}</div>
-      {pageEntries.length === 0 && <p className="muted">No translation keys match "{labelSearch}".</p>}
-      <div className="pagination">
-        <span>Showing {pageEntries.length ? (page - 1) * LABELS_PER_PAGE + 1 : 0}–{(page - 1) * LABELS_PER_PAGE + pageEntries.length} of {filteredEntries.length} labels</span>
-        <div><button disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button><button className="current">{page} / {totalPages}</button><button disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Next</button></div>
-      </div>
-    </ScrollModal>}
-    {previewLang && <ScrollModal eyebrow="LANGUAGE PREVIEW" title={`${previewLang.name} Interface Preview`} subtitle="Sample of translated portal labels" close={() => setPreviewLang(null)}>
-      {translationEntries.slice(0, 12).map((entry) => <div className="read-only" key={entry.key}><span>{entry.en}</span><strong>{(labelSeed[previewLang.code] || {})[entry.key] || <em>Not translated</em>}</strong></div>)}
-    </ScrollModal>}
-    {creating && <ScrollModal eyebrow="APMC SUPER ADMIN · ADD LANGUAGE" title="Add Language" subtitle="New languages start at 0% translation completion." close={() => setCreating(false)} actions={<><button className="button secondary" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" onClick={createLanguage}>Save</button></>}>
+    {editing && <ScrollModal eyebrow="APMC SUPER ADMIN · LANGUAGE MANAGEMENT" title={editing.isNew ? 'Add Language' : 'Edit Language'} subtitle="Language management controls portal metadata, not individual system labels." close={closeModal} actions={<><button className="button secondary" onClick={closeModal}>Cancel</button><button className="button primary" onClick={save}>Save</button></>}>
       <div className="form-grid">
         <Field label="Language Name *" value={form.name} onChange={(value) => update({ name: value })}/>
         {errors.name && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.name}</small>}
         <Field label="Language Code *" value={form.code} onChange={(value) => update({ code: value })}/>
         {errors.code && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.code}</small>}
-        <Field label="Display Name *" value={form.displayName} onChange={(value) => update({ displayName: value })}/>
-        {errors.displayName && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.displayName}</small>}
-        <Field label="Direction" value={form.direction} options={['Left to Right', 'Right to Left']} onChange={(value) => update({ direction: value })}/>
-        <Field label="Active" value={form.active ? 'Active' : 'Inactive'} options={['Active', 'Inactive']} onChange={(value) => update({ active: value === 'Active' })}/>
+        <Field label="Text Direction" value={form.direction} options={['Left to Right', 'Right to Left']} onChange={(value) => update({ direction: value })}/>
+        <Field label="Status" value={form.status} options={['Active', 'Inactive']} onChange={(value) => update({ status: value })}/>
       </div>
+    </ScrollModal>}
+    {previewLang && <ScrollModal eyebrow="LANGUAGE PREVIEW" title={`${previewLang.name} Interface Preview`} subtitle="Sample of translated portal labels" close={() => setPreviewLang(null)}>
+      {translationEntries.slice(0, 12).map((entry) => <div className="read-only" key={entry.key}><span>{entry.en}</span><strong>{(labelSeed[previewLang.code] || {})[entry.key] || <span className="muted">Not translated</span>}</strong></div>)}
     </ScrollModal>}
   </section>
 }
@@ -1017,6 +996,12 @@ export function SystemSettings() {
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
   const activeFinancialYear = form.financialYear === 'Custom Financial Year' ? `${form.customStartMonth} – ${form.customEndMonth}` : form.financialYear
   const save = () => { pushAudit({ module: 'System Settings', action: 'Settings Updated', oldValue: '—', newValue: activeFinancialYear, market: '—', remarks: 'Portal configuration saved.' }); setMessage('System Settings updated successfully.') }
+  const uploadLogo = () => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.accept = '.png,.svg'
+    input.onchange = () => { pushAudit({ module: 'System Settings', action: 'Logo Updated', oldValue: '—', newValue: '—', market: '—', remarks: 'Portal logo uploaded.' }); setMessage('Logo uploaded successfully.') }
+    input.click()
+  }
   return <section>
     <Head title="System Settings" description="Portal branding, localization and security configuration."/>
     {message && <Toast message={message} onClose={() => setMessage('')}/>}
@@ -1033,7 +1018,7 @@ export function SystemSettings() {
         <Field label="Session Timeout (minutes)" type="number" value={form.sessionTimeout} onChange={(value) => update({ sessionTimeout: value })}/>
         <Field label="Minimum Password Length" type="number" value={form.minPasswordLength} onChange={(value) => update({ minPasswordLength: value })}/>
         <Field label="Multi-factor Authentication" value={form.mfa} options={['Enabled', 'Disabled']} onChange={(value) => update({ mfa: value })}/>
-        <label className="field"><span>Logo &amp; Branding</span><div className="document-actions"><button className="button secondary" type="button">Upload Logo</button><span>PNG or SVG, max 2 MB</span></div></label>
+        <label className="field"><span>Logo &amp; Branding</span><div className="document-actions"><button className="button secondary" type="button" onClick={uploadLogo}>Upload Logo</button><span>PNG or SVG, max 2 MB</span></div></label>
       </div>
     </section>
     <div className="page-actions" style={{ justifyContent: 'flex-end' }}><button className="button primary" onClick={save}>Save Settings</button></div>

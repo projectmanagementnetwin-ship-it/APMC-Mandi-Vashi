@@ -205,8 +205,8 @@ const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports'
 
 function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
-function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#8a5d10' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
-function Kpi({ label, value, note, tone = 'teal', badge }) { return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#8a5d10' }}>{badge}</span>}<span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#b45309' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
+function Kpi({ label, value, note, tone = 'teal', badge }) { return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#b45309' }}>{badge}</span>}<span>{label}</span><strong style={{ fontFamily: "'DM Sans', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Toast({ message, onClose }) {
   useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer) }, [message])
   return <div className="success-banner"><CheckCircle2 size={19}/><span style={{ flex: 1 }}>{message}</span><button onClick={onClose} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0 }}><X size={16}/></button></div>
@@ -215,7 +215,7 @@ function Status({ children }) {
   const tone = ['Paid', 'Matched', 'Generated', 'Published', 'Completed', 'Submitted', 'Read', 'Low', 'Excellent', 'Active', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Escalated', 'Short Payment', 'High', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Pending', 'Draft', 'Unread', 'Info', 'Pending Approval'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
-    : { background: '#fff3d8', color: '#8a5d10' }
+    : { background: '#fff3d8', color: '#b45309' }
   return <span className="status" style={tone}>{children}</span>
 }
 function SectionHeading({ children }) { return <h2 style={{ fontSize: '1rem', color: '#28484e', margin: '1.4rem 0 .6rem', paddingLeft: '.1rem', borderLeft: '4px solid #15716e' }}><span style={{ marginLeft: '.5rem' }}>{children}</span></h2> }
