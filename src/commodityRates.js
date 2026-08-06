@@ -4,8 +4,11 @@ function toDateKey(date) { return `${date.getFullYear()}-${String(date.getMonth(
 export function todayDateKey() { return toDateKey(new Date()) }
 export function formatDisplayDate(dateKey) { return new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) }
 
-let rateSeq = 3004
+let rateSeq = 3007
 let rates = [
+  { id: 'CR-2026-3006', commodity: 'Cashew W320', dateKey: '2026-08-06', minRate: 780, maxRate: 860, unit: 'Kg', remarks: '', enteredBy: 'Suresh Kadam', updatedAt: '06 Aug 2026, 08:05 AM' },
+  { id: 'CR-2026-3005', commodity: 'Black Pepper', dateKey: '2026-08-06', minRate: 585, maxRate: 645, unit: 'Kg', remarks: '', enteredBy: 'Suresh Kadam', updatedAt: '06 Aug 2026, 08:08 AM' },
+  { id: 'CR-2026-3004', commodity: 'Almonds Mamra', dateKey: '2026-08-06', minRate: 3980, maxRate: 4220, unit: 'Bags', remarks: '', enteredBy: 'Suresh Kadam', updatedAt: '06 Aug 2026, 08:10 AM' },
   { id: 'CR-2026-3001', commodity: 'Cashew W320', dateKey: '2026-08-05', minRate: 780, maxRate: 860, unit: 'Kg', remarks: 'Festival season demand.', enteredBy: 'Suresh Kadam', updatedAt: '05 Aug 2026, 08:15 AM' },
   { id: 'CR-2026-3002', commodity: 'Black Pepper', dateKey: '2026-08-05', minRate: 580, maxRate: 640, unit: 'Kg', remarks: '', enteredBy: 'Suresh Kadam', updatedAt: '05 Aug 2026, 08:20 AM' },
   { id: 'CR-2026-3003', commodity: 'Almonds Mamra', dateKey: '2026-08-05', minRate: 3950, maxRate: 4200, unit: 'Bags', remarks: '', enteredBy: 'Suresh Kadam', updatedAt: '05 Aug 2026, 08:22 AM' },

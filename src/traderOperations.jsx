@@ -208,18 +208,21 @@ export function Billing() {
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
   const totalAmount = Number(form.quantity || 0) * Number(form.rate || 0)
   const approvedRate = getActiveRate(form.commodity, todayDateKey())
+  const rateIssue = approvedRate && form.rate !== '' && Number(form.rate) < approvedRate.minRate ? `⚠ Entered rate is below today's approved minimum market rate (${money(approvedRate.minRate)}/${approvedRate.unit}).`
+    : approvedRate && form.rate !== '' && Number(form.rate) > approvedRate.maxRate ? `⚠ Entered rate is above today's approved maximum market rate (${money(approvedRate.maxRate)}/${approvedRate.unit}).`
+    : null
   const validate = () => {
     const next = {}
     if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
     if (!form.rate || Number(form.rate) <= 0) next.rate = 'Enter unit rate.'
-    else if (approvedRate && Number(form.rate) < approvedRate.minRate) next.rate = "Entered selling rate is below today's approved market rate."
-    else if (approvedRate && Number(form.rate) > approvedRate.maxRate) next.rate = "Entered selling rate exceeds today's approved market rate."
+    else if (rateIssue) next.rate = rateIssue
     if (!form.buyerName.trim()) next.buyerName = 'Enter buyer name.'
     return next
   }
   const buildEntry = (status) => ({ ...meta, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, rate: Number(form.rate), totalAmount, buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), remarks: form.remarks.trim(), status })
   const saveDraft = () => { addInvoice(buildEntry('Draft')); setForm(emptyInvoiceForm()); setErrors({}); setMeta(makeInvoiceMeta()) }
   const generate = () => {
+    if (rateIssue) { setErrors({ rate: rateIssue }); return }
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
     const entry = buildEntry('Generated')
     addInvoice(entry)
@@ -240,7 +243,7 @@ export function Billing() {
           {approvedRate ? <div className="lookup-success"><CheckCircle2 size={18}/><span><strong>Today's Approved Market Rate</strong><small>{money(approvedRate.minRate)} – {money(approvedRate.maxRate)} per {approvedRate.unit}</small></span></div>
           : <div className="alert warning"><span>No approved market rate has been published for {form.commodity} today. Rate entry will not be validated.</span></div>}
         </div>
-        <Field label="Unit Rate *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={errors.rate} placeholder="820" full/>
+        <Field label="Unit Rate *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={rateIssue || errors.rate} placeholder="820" full/>
         <label className="field read-field" style={{ gridColumn: '1 / -1' }}><span>Total Sale Amount (Auto Calculated)</span><output>{money(totalAmount)}</output></label>
         <Field label="Buyer Name *" value={form.buyerName} onChange={(value) => update({ buyerName: value })} error={errors.buyerName} placeholder="Buyer / purchaser name"/>
         <Field label="Buyer Mobile (optional)" value={form.buyerMobile} onChange={(value) => update({ buyerMobile: value })} placeholder="98765 43210"/>
@@ -249,7 +252,7 @@ export function Billing() {
     </section>
     <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
       <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
-      <button className="button primary" type="button" onClick={generate}><CheckCircle2 size={18}/> Generate Invoice</button>
+      <button className="button primary" type="button" onClick={generate} disabled={Boolean(rateIssue)} style={rateIssue ? { opacity: .45, cursor: 'not-allowed' } : undefined}><CheckCircle2 size={18}/> Generate Invoice</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
       <button className="button secondary" type="button" onClick={() => navigate('/trader/dashboard')}>Cancel</button>
     </div>

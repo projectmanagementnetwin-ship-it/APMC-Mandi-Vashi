@@ -6,7 +6,7 @@ import { useApp } from './state'
 import { EntryLogs, entryOperationsNav, LogDetail, NewEntry, OperationsDashboard } from './entryGateOperations'
 import { ExitDashboard, ExitLogDetail, ExitLogs, exitOperationsNav, ExitRegister } from './exitGateOperations'
 import { Billing, CommissionSummary, InvoiceHistory, Notifications, Payments, TraderDashboard, traderOperationsNav, TransactionHistory as TraderTransactionHistory } from './traderOperations'
-import { CommodityRateHistory, DailyCommodityRates, FieldVisitLog, InspectionHistory, InspectorDashboard, inspectorOperationsNav, ReviewQueue } from './inspectorOperations'
+import { CommodityRateHistory, DailyCommodityRates, FieldVisitLog, InspectionCases, InspectionHistory, InspectorDashboard, inspectorOperationsNav } from './inspectorOperations'
 
 function RequireAuth() { const { session } = useApp(); const location = useLocation(); return session ? <Outlet /> : <Navigate to="/login" replace state={{ from: location }} /> }
 function RequireRole({ roleId }) { const { session, role } = useApp(); return session?.roleId === roleId ? <Outlet /> : <Navigate to={role?.dashboard || '/login'} replace /> }
@@ -38,7 +38,7 @@ const traderChildren = [
   { path: 'dashboard', element: <TraderDashboard /> }, { path: 'billing', element: <Billing /> }, { path: 'invoices', element: <InvoiceHistory /> }, { path: 'commission', element: <CommissionSummary /> }, { path: 'payments', element: <Payments /> }, { path: 'transactions', element: <TraderTransactionHistory /> }, { path: 'notifications', element: <Notifications /> },
 ]
 const inspectorChildren = [
-  { path: 'dashboard', element: <InspectorDashboard /> }, { path: 'field-visit', element: <FieldVisitLog /> }, { path: 'daily-rates', element: <DailyCommodityRates /> }, { path: 'review-queue', element: <ReviewQueue /> }, { path: 'history', element: <InspectionHistory /> }, { path: 'rate-history', element: <CommodityRateHistory /> },
+  { path: 'dashboard', element: <InspectorDashboard /> }, { path: 'field-visit', element: <FieldVisitLog /> }, { path: 'daily-rates', element: <DailyCommodityRates /> }, { path: 'rate-history', element: <CommodityRateHistory /> }, { path: 'review-queue', element: <InspectionCases /> }, { path: 'history', element: <InspectionHistory /> },
 ]
 const children = roles.map((role) => ({ path: role.id, element: <RequireRole roleId={role.id} />, children: role.id === 'entry-gate' ? entryGateChildren : role.id === 'exit-gate' ? exitGateChildren : role.id === 'trader' ? traderChildren : role.id === 'inspector' ? inspectorChildren : [{ path: 'dashboard', element: <Dashboard role={role} /> }] }))
 export const router = createBrowserRouter([{ path: '/', element: <Navigate to="/login" replace /> }, { path: '/login', element: <Login /> }, { path: '/loading', element: <div className="utility"><p className="eyebrow">Loading</p><h1>Preparing your workspace</h1></div> }, { path: '/empty', element: <Utility type="empty" /> }, { element: <RequireAuth />, children: [{ element: <Shell />, children }] }, { path: '*', element: <Utility type="404" /> }])

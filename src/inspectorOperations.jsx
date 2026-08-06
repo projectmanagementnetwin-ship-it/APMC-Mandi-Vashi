@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, BarChart3, Camera, CheckCircle2, ClipboardCheck, Download, Eye, Flag, History, LayoutDashboard, Plus, Search, Trash2, TrendingUp, Upload, X } from 'lucide-react'
 import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate, useCommodityRates } from './commodityRates'
 
@@ -7,9 +7,9 @@ export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
   { label: 'Field Visit Log', path: '/inspector/field-visit', icon: ClipboardCheck },
   { label: 'Daily Commodity Rates', path: '/inspector/daily-rates', icon: TrendingUp },
-  { label: 'Inspection Review Queue', path: '/inspector/review-queue', icon: Flag },
-  { label: 'Inspection History', path: '/inspector/history', icon: History },
   { label: 'Commodity Rate History', path: '/inspector/rate-history', icon: BarChart3 },
+  { label: 'Inspection Cases', path: '/inspector/review-queue', icon: Flag },
+  { label: 'Inspection History', path: '/inspector/history', icon: History },
 ]
 
 const currentInspector = { name: 'Suresh Kadam', market: 'APMC Vashi Main Market' }
@@ -24,8 +24,9 @@ const traderDirectory = [
 ]
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
 
-let visitSeq = 6104
+let visitSeq = 6105
 let visitRows = [
+  { id: 'FV-2026-6104', date: '06 Aug 2026', time: '08:50 AM', market: currentInspector.market, inspector: currentInspector.name, traderName: 'Sindhu Spice Traders', shop: 'Shop A-206', commodity: 'Black Pepper', godown: 'Godown 4, Vashi', stockObserved: '410 Kg observed', notes: 'Follow-up visit after prior escalation. Stock and records verified as accurate.', photo: { name: 'Visit-6104-Photo.jpg', status: 'Uploaded' }, remarks: '', status: 'Submitted' },
   { id: 'FV-2026-6103', date: '05 Aug 2026', time: '09:10 AM', market: currentInspector.market, inspector: currentInspector.name, traderName: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', commodity: 'Cashew W320', godown: 'Godown 3, Vashi', stockObserved: '640 Kg observed', notes: 'Stock tally matches recent purchase records. No discrepancy found.', photo: { name: 'Visit-6103-Photo.jpg', status: 'Uploaded' }, remarks: '', status: 'Submitted' },
   { id: 'FV-2026-6102', date: '04 Aug 2026', time: '02:40 PM', market: currentInspector.market, inspector: currentInspector.name, traderName: 'Vardhman Spices', shop: 'Shop B-018', commodity: 'Black Pepper', godown: 'Godown 1, Vashi', stockObserved: '320 Kg observed', notes: 'Minor variance between declared and observed stock; flagged for review.', photo: null, remarks: 'Recommend inspection review case.', status: 'Submitted' },
   { id: 'FV-2026-6101', date: '03 Aug 2026', time: '11:05 AM', market: currentInspector.market, inspector: currentInspector.name, traderName: 'Mahalaxmi Foods', shop: 'Shop C-032', commodity: 'Almonds Mamra', godown: 'Godown 2, Vashi', stockObserved: '205 Bags observed', notes: 'Physical verification completed against management complaint.', photo: { name: 'Visit-6101-Photo.jpg', status: 'Uploaded' }, remarks: '', status: 'Submitted' },
@@ -40,10 +41,12 @@ function useVisits() { return useSyncExternalStore(visitSubscribe, getVisits) }
 function nextVisitNo() { return `FV-2026-${visitSeq++}` }
 
 let caseRows = [
-  { id: 'RC-2026-5501', trader: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', reason: 'Repeated invoice cancellations', assignedBy: 'System', priority: 'High', createdDate: '05 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, billingSummary: [{ id: 'INV-2026-4090', date: '02 Aug 2026', commodity: 'Cashew W320', amount: 412000, status: 'Cancelled' }, { id: 'INV-2026-4085', date: '30 Jul 2026', commodity: 'Cashew W320', amount: 398000, status: 'Cancelled' }, { id: 'INV-2026-4101', date: '05 Aug 2026', commodity: 'Cashew W320', amount: 508400, status: 'Generated' }], documents: ['Cancellation log — Aug 2026.pdf'] },
-  { id: 'RC-2026-5500', trader: 'Vardhman Spices', shop: 'Shop B-018', reason: 'Extremely high Local Purchase deduction', assignedBy: 'System', priority: 'Medium', createdDate: '04 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, billingSummary: [{ id: 'INV-2026-4100', date: '05 Aug 2026', commodity: 'Black Pepper', amount: 207400, status: 'Generated' }, { id: 'INV-2026-4082', date: '28 Jul 2026', commodity: 'Black Pepper', amount: 184000, status: 'Generated' }], documents: ['Local purchase declaration — Jul 2026.pdf'] },
-  { id: 'RC-2026-5499', trader: 'Mahalaxmi Foods', shop: 'Shop C-032', reason: 'Complaint assigned by Management', assignedBy: 'Management', priority: 'High', createdDate: '03 Aug 2026', status: 'Escalated', decision: 'Escalated', inspectorRemarks: 'Buyer complaint of short weight delivery. Escalated for Management review with field visit evidence.', visibleToManagement: true, billingSummary: [{ id: 'INV-2026-4079', date: '25 Jul 2026', commodity: 'Almonds Mamra', amount: 861000, status: 'Generated' }], documents: ['Buyer complaint form.pdf', 'Weighbridge slip.pdf'] },
-  { id: 'RC-2026-5498', trader: 'Konkan Cashew House', shop: 'Shop D-011', reason: 'Random inspection assigned by Management', assignedBy: 'Management', priority: 'Low', createdDate: '02 Aug 2026', status: 'Cleared', decision: 'Cleared', inspectorRemarks: 'Random check completed. Records and stock found in order.', visibleToManagement: false, billingSummary: [{ id: 'INV-2026-4070', date: '20 Jul 2026', commodity: 'Raisins Green', amount: 96000, status: 'Generated' }], documents: [] },
+  { id: 'RC-2026-5502', trader: 'Sindhu Spice Traders', shop: 'Shop A-206', reason: 'Follow-up Inspection', assignedBy: 'System', priority: 'Medium', createdDate: '06 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, note: 'Repeat trader — previously escalated on 03 Aug 2026 (RC-2026-5499 category). Recommended for follow-up verification.', billingSummary: [{ id: 'INV-2026-4102', date: '06 Aug 2026', commodity: 'Black Pepper', amount: 176000, status: 'Generated' }], documents: [] },
+  { id: 'RC-2026-5501', trader: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', reason: 'Frequent Invoice Cancellation', assignedBy: 'System', priority: 'High', createdDate: '05 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, note: '', billingSummary: [{ id: 'INV-2026-4090', date: '02 Aug 2026', commodity: 'Cashew W320', amount: 412000, status: 'Cancelled' }, { id: 'INV-2026-4085', date: '30 Jul 2026', commodity: 'Cashew W320', amount: 398000, status: 'Cancelled' }, { id: 'INV-2026-4101', date: '05 Aug 2026', commodity: 'Cashew W320', amount: 508400, status: 'Generated' }], documents: ['Cancellation log — Aug 2026.pdf'] },
+  { id: 'RC-2026-5500', trader: 'Vardhman Spices', shop: 'Shop B-018', reason: 'Extremely High Local Purchase Deduction', assignedBy: 'System', priority: 'Medium', createdDate: '04 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, note: '', billingSummary: [{ id: 'INV-2026-4100', date: '05 Aug 2026', commodity: 'Black Pepper', amount: 207400, status: 'Generated' }, { id: 'INV-2026-4082', date: '28 Jul 2026', commodity: 'Black Pepper', amount: 184000, status: 'Generated' }], documents: ['Local purchase declaration — Jul 2026.pdf'] },
+  { id: 'RC-2026-5499', trader: 'Mahalaxmi Foods', shop: 'Shop C-032', reason: 'Complaint Received', assignedBy: 'Management', priority: 'High', createdDate: '03 Aug 2026', status: 'Escalated', decision: 'Escalated', inspectorRemarks: 'Buyer complaint of short weight delivery. Escalated for Management review with field visit evidence.', visibleToManagement: true, note: '', billingSummary: [{ id: 'INV-2026-4079', date: '25 Jul 2026', commodity: 'Almonds Mamra', amount: 861000, status: 'Generated' }], documents: ['Buyer complaint form.pdf', 'Weighbridge slip.pdf'] },
+  { id: 'RC-2026-5498', trader: 'Konkan Cashew House', shop: 'Shop D-011', reason: 'Random Inspection', assignedBy: 'Management', priority: 'Low', createdDate: '02 Aug 2026', status: 'Cleared', decision: 'Cleared', inspectorRemarks: 'Random check completed. Records and stock found in order.', visibleToManagement: false, note: '', billingSummary: [{ id: 'INV-2026-4070', date: '20 Jul 2026', commodity: 'Raisins Green', amount: 96000, status: 'Generated' }], documents: [] },
+  { id: 'RC-2026-5497', trader: 'Mahalaxmi Foods', shop: 'Shop C-032', reason: 'Suspicious Billing Pattern', assignedBy: 'System', priority: 'High', createdDate: '06 Aug 2026', status: 'Open', decision: '', inspectorRemarks: '', visibleToManagement: false, note: '', billingSummary: [{ id: 'INV-2026-4098', date: '05 Aug 2026', commodity: 'Almonds Mamra', amount: 779000, status: 'Generated' }], documents: [] },
 ]
 const caseListeners = new Set()
 function caseNotify() { caseListeners.forEach((fn) => fn()) }
@@ -51,6 +54,22 @@ function caseSubscribe(fn) { caseListeners.add(fn); return () => caseListeners.d
 function getCases() { return caseRows }
 function useCases() { return useSyncExternalStore(caseSubscribe, getCases) }
 function updateCase(id, patch) { caseRows = caseRows.map((row) => row.id === id ? { ...row, ...patch } : row); caseNotify() }
+
+let activitySeq = 9006
+let activityRows = [
+  { id: 'AC-9005', type: 'Case Reviewed', detail: 'RC-2026-5498 · Konkan Cashew House', date: '02 Aug 2026', time: '01:20 PM' },
+  { id: 'AC-9004', type: 'Inspection Completed', detail: 'RC-2026-5498 · Konkan Cashew House', date: '02 Aug 2026', time: '01:22 PM' },
+  { id: 'AC-9003', type: 'Case Escalated', detail: 'RC-2026-5499 · Mahalaxmi Foods', date: '03 Aug 2026', time: '03:45 PM' },
+  { id: 'AC-9002', type: 'Field Visit Submitted', detail: 'FV-2026-6103 · Shree Ganesh Dry Fruits', date: '05 Aug 2026', time: '09:10 AM' },
+  { id: 'AC-9001', type: 'Commodity Rate Updated', detail: 'Cashew W320 · ₹780 – ₹860 per Kg', date: '05 Aug 2026', time: '08:15 AM' },
+  { id: 'AC-9000', type: 'Field Visit Submitted', detail: 'FV-2026-6104 · Sindhu Spice Traders', date: '06 Aug 2026', time: '08:50 AM' },
+]
+const activityListeners = new Set()
+function activityNotify() { activityListeners.forEach((fn) => fn()) }
+function activitySubscribe(fn) { activityListeners.add(fn); return () => activityListeners.delete(fn) }
+function getActivity() { return activityRows }
+function useActivity() { return useSyncExternalStore(activitySubscribe, getActivity) }
+function pushActivity(type, detail) { const now = new Date(); activityRows = [{ id: `AC-${activitySeq++}`, type, detail, date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) }, ...activityRows]; activityNotify() }
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
 function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
@@ -90,15 +109,18 @@ function PhotoUpload({ photo, setPhoto }) {
   </div>
 }
 
+function activityTone(type) { return type === 'Case Escalated' ? 'amber' : type === 'Case Reviewed' || type === 'Inspection Completed' ? 'green' : 'blue' }
+
 export function InspectorDashboard() {
   const visits = useVisits()
   const cases = useCases()
   const rates = useCommodityRates()
-  const [filters, setFilters] = useState({ date: '2026-08-05', commodity: 'All Commodities', status: 'All Statuses' })
+  const activity = useActivity()
+  const [filters, setFilters] = useState({ date: todayDateKey(), commodity: 'All Commodities', status: 'All Statuses' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const selectedDateLabel = filters.date ? new Date(filters.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
   const todayVisits = visits.filter((row) => row.date === selectedDateLabel && (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) && (filters.status === 'All Statuses' || row.status === filters.status))
-  const pendingReview = cases.filter((row) => row.status === 'Open').length
+  const pendingCases = cases.filter((row) => row.status === 'Open').length
   const escalated = cases.filter((row) => row.status === 'Escalated').length
   const todayRates = rates.filter((row) => row.dateKey === filters.date)
   return <section>
@@ -110,23 +132,21 @@ export function InspectorDashboard() {
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Today's Field Visits" value={String(todayVisits.length).padStart(2, '0')} note="Recorded for selected date"/>
-      <Kpi label="Pending Review Cases" value={String(pendingReview).padStart(2, '0')} note="Awaiting inspector review"/>
+      <Kpi label="Pending Inspection Cases" value={String(pendingCases).padStart(2, '0')} note="Awaiting inspector review"/>
       <Kpi label="Escalated Cases" value={String(escalated).padStart(2, '0')} note="Visible to APMC Management"/>
       <Kpi label="Today's Commodity Rates Entered" value={String(todayRates.length).padStart(2, '0')} note="Rate bands published"/>
     </div>
     <div className="ops-grid">
       <article className="panel">
-        <PanelTitle title="Recent Activity" note="Latest field visits, reviews and escalations"/>
+        <PanelTitle title="Recent Activity" note="Latest inspection activity"/>
         <div className="timeline">
-          {visits.slice(0, 2).map((row) => <div key={row.id}><i className="dot blue"/><strong>Field visit {row.id} · {row.traderName}</strong><span>{row.date} · {row.status}</span></div>)}
-          {cases.filter((row) => row.decision).slice(0, 2).map((row) => <div key={`${row.id}-review`}><i className="dot green"/><strong>Review {row.id} · {row.trader}</strong><span>{row.createdDate} · {row.decision}</span></div>)}
-          {cases.filter((row) => row.status === 'Escalated').slice(0, 2).map((row) => <div key={`${row.id}-escalated`}><i className="dot amber"/><strong>Escalated {row.id} · {row.trader}</strong><span>{row.createdDate} · Visible to Management</span></div>)}
+          {activity.slice(0, 6).map((row) => <div key={row.id}><i className={`dot ${activityTone(row.type)}`}/><strong>{row.type} · {row.detail}</strong><span>{row.date} · {row.time}</span></div>)}
         </div>
       </article>
       <article className="panel"><PanelTitle title="Quick actions" note="Start or continue inspection tasks"/><div className="quick-actions">
         <ButtonLink primary to="/inspector/field-visit"><ClipboardCheck size={17}/> Start Field Visit</ButtonLink>
         <ButtonLink to="/inspector/daily-rates"><TrendingUp size={17}/> Add Commodity Rate</ButtonLink>
-        <ButtonLink to="/inspector/review-queue"><Flag size={17}/> Open Review Queue</ButtonLink>
+        <ButtonLink to="/inspector/review-queue"><Flag size={17}/> Open Inspection Cases</ButtonLink>
       </div></article>
     </div>
   </section>
@@ -137,8 +157,10 @@ const makeVisitMeta = () => { const now = new Date(); return { id: nextVisitNo()
 
 export function FieldVisitLog() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const prefillTrader = useMemo(() => { const name = searchParams.get('trader'); return name ? traderDirectory.find((trader) => trader.name === name) || null : null }, [searchParams])
   const [meta, setMeta] = useState(makeVisitMeta)
-  const [form, setForm] = useState(emptyVisitForm())
+  const [form, setForm] = useState(() => prefillTrader ? { ...emptyVisitForm(), trader: prefillTrader, shop: prefillTrader.shop } : emptyVisitForm())
   const [photo, setPhoto] = useState(null)
   const [errors, setErrors] = useState({})
   const [saved, setSaved] = useState(null)
@@ -152,7 +174,13 @@ export function FieldVisitLog() {
   }
   const buildEntry = (status) => ({ ...meta, market: currentInspector.market, inspector: currentInspector.name, traderName: form.trader?.name || '', shop: form.shop.trim(), commodity: form.commodity, godown: form.godown.trim(), stockObserved: form.stockObserved.trim(), notes: form.notes.trim(), photo, remarks: form.remarks.trim(), status })
   const saveDraft = () => { addVisit(buildEntry('Draft')); setSaved('draft'); setForm(emptyVisitForm()); setPhoto(null); setErrors({}); setMeta(makeVisitMeta()) }
-  const submit = () => { const next = validate(); setErrors(next); if (Object.keys(next).length) return; addVisit(buildEntry('Submitted')); setSaved('submitted'); setForm(emptyVisitForm()); setPhoto(null); setErrors({}); setMeta(makeVisitMeta()) }
+  const submit = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const entry = buildEntry('Submitted')
+    addVisit(entry)
+    pushActivity('Field Visit Submitted', `${entry.id} · ${entry.traderName}`)
+    setSaved('submitted'); setForm(emptyVisitForm()); setPhoto(null); setErrors({}); setMeta(makeVisitMeta())
+  }
   const reset = () => { setForm(emptyVisitForm()); setPhoto(null); setErrors({}) }
   return <section>
     <Head title="Field Visit Log"/>
@@ -184,8 +212,11 @@ export function DailyCommodityRates() {
   const [form, setForm] = useState({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' })
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
-  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const [savedKey, setSavedKey] = useState(null)
+  const update = (patch) => { setForm((current) => ({ ...current, ...patch })); setMessage('') }
   const existing = getActiveRate(form.commodity, form.dateKey)
+  const currentKey = `${form.commodity}|${form.dateKey}`
+  const showDuplicateWarning = existing && savedKey !== currentKey
   const loadExisting = () => { if (existing) { setForm({ commodity: existing.commodity, dateKey: existing.dateKey, minRate: String(existing.minRate), maxRate: String(existing.maxRate), unit: existing.unit, remarks: existing.remarks }); setMessage('') } }
   const validate = () => {
     const next = {}
@@ -198,9 +229,11 @@ export function DailyCommodityRates() {
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
     const now = new Date()
     const result = upsertRate({ id: nextRateId(), commodity: form.commodity, dateKey: form.dateKey, minRate: Number(form.minRate), maxRate: Number(form.maxRate), unit: form.unit, remarks: form.remarks.trim(), enteredBy: currentInspector.name, updatedAt: `${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}` })
-    setMessage(result === 'updated' ? `Rate band updated for ${form.commodity} on ${formatDisplayDate(form.dateKey)}.` : `Rate band saved for ${form.commodity} on ${formatDisplayDate(form.dateKey)}.`)
+    pushActivity('Commodity Rate Updated', `${form.commodity} · ${money(Number(form.minRate))} – ${money(Number(form.maxRate))} per ${form.unit}`)
+    setSavedKey(currentKey)
+    setMessage(result === 'updated' ? '✅ Commodity rate updated successfully.' : '✅ Commodity rate saved successfully.')
   }
-  const reset = () => { setForm({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' }); setErrors({}); setMessage('') }
+  const reset = () => { setForm({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' }); setErrors({}); setMessage(''); setSavedKey(null) }
   return <section>
     <Head title="Daily Commodity Rate"/>
     {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
@@ -214,7 +247,7 @@ export function DailyCommodityRates() {
         <label className="field"><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any market observation"/></label>
       </div>
     </section>
-    {existing && <div className="alert warning"><AlertTriangle size={19}/><span>An active rate band already exists for {form.commodity} on {formatDisplayDate(form.dateKey)}: {money(existing.minRate)} – {money(existing.maxRate)} per {existing.unit}. Saving will update it. <button className="link-button" type="button" onClick={loadExisting}>Load existing values</button></span></div>}
+    {showDuplicateWarning && <div className="alert warning"><AlertTriangle size={19}/><span>An active rate band already exists for {form.commodity} on {formatDisplayDate(form.dateKey)}: {money(existing.minRate)} – {money(existing.maxRate)} per {existing.unit}. Saving will update it. <button className="link-button" type="button" onClick={loadExisting}>Load existing values</button></span></div>}
     <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
       <button className="button primary" type="button" onClick={submit}>Save</button>
       <button className="button secondary" type="button" onClick={submit}>Update</button>
@@ -223,49 +256,61 @@ export function DailyCommodityRates() {
   </section>
 }
 
-export function ReviewQueue() {
+function recommendedAction(item) {
+  if (item.status === 'Escalated') return 'Escalated to APMC Management — awaiting management review.'
+  if (item.status === 'Cleared') return 'No further action required. Case closed as cleared.'
+  if (item.priority === 'High') return 'Recommend an immediate field visit; escalate if findings confirm the reason for this case.'
+  if (item.priority === 'Medium') return 'Recommend a field visit to verify records against physical stock and billing.'
+  return 'Recommend a routine documentation review at the next scheduled visit.'
+}
+
+export function InspectionCases() {
   const cases = useCases()
   const [opened, setOpened] = useState(null)
   return <section>
-    <Head title="Inspection Review Queue"/>
+    <Head title="Inspection Cases"/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Case ID</th><th>Trader</th><th>Shop</th><th>Reason</th><th>Assigned By</th><th>Priority</th><th>Created Date</th><th>Current Status</th><th>Actions</th></tr></thead><tbody>{cases.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.trader}</td><td>{row.shop}</td><td>{row.reason}</td><td>{row.assignedBy}</td><td>{row.priority}</td><td>{row.createdDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setOpened({ id: row.id, mode: 'view' })}>View</button><button className="link-button" onClick={() => setOpened({ id: row.id, mode: 'review' })}>Review</button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Case ID</th><th>Trader</th><th>Shop</th><th>Reason</th><th>Assigned By</th><th>Priority</th><th>Created Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{cases.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.trader}</td><td>{row.shop}</td><td>{row.reason}</td><td>{row.assignedBy}</td><td>{row.priority}</td><td>{row.createdDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setOpened(row.id)}>View</button></td></tr>)}</tbody></table></div>
     </article>
-    {opened && <CaseDetail caseId={opened.id} mode={opened.mode} close={() => setOpened(null)}/>}
+    {opened && <CaseDetail caseId={opened} close={() => setOpened(null)}/>}
   </section>
 }
 
-function CaseDetail({ caseId, mode, close }) {
+function CaseDetail({ caseId, close }) {
+  const navigate = useNavigate()
   const cases = useCases()
   const visits = useVisits()
   const item = cases.find((row) => row.id === caseId)
-  const [decision, setDecision] = useState(item.decision || 'Reviewed')
   const [remarks, setRemarks] = useState(item.inspectorRemarks || '')
   const traderVisits = visits.filter((row) => row.traderName === item.trader)
-  const readOnly = mode === 'view'
-  const saveReview = () => { updateCase(item.id, { decision, inspectorRemarks: remarks, status: decision }); }
-  const escalate = () => { updateCase(item.id, { decision: 'Escalated', inspectorRemarks: remarks, status: 'Escalated', visibleToManagement: true }); close() }
-  const closeCase = () => { updateCase(item.id, { decision, inspectorRemarks: remarks, status: decision }); close() }
+  const previousRemarks = cases.filter((row) => row.trader === item.trader && row.id !== item.id && row.inspectorRemarks)
+  const startInspection = () => navigate(`/inspector/field-visit?trader=${encodeURIComponent(item.trader)}`)
+  const markReviewed = () => { updateCase(item.id, { decision: 'Reviewed', inspectorRemarks: remarks, status: 'Reviewed' }); pushActivity('Case Reviewed', `${item.id} · ${item.trader}`); close() }
+  const escalate = () => { updateCase(item.id, { decision: 'Escalated', inspectorRemarks: remarks, status: 'Escalated', visibleToManagement: true }); pushActivity('Case Escalated', `${item.id} · ${item.trader}`); close() }
+  const clearCase = () => { updateCase(item.id, { decision: 'Cleared', inspectorRemarks: remarks, status: 'Cleared' }); pushActivity('Inspection Completed', `${item.id} · ${item.trader}`); close() }
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth: '900px' }}><button className="modal-close" onClick={close}><X size={19}/></button>
-    <div className="modal-pass-head"><div><p>APMC VASHI · INSPECTION REVIEW</p><h2>{item.id}</h2><span>{item.reason} · Assigned by {item.assignedBy}</span></div></div>
+    <div className="modal-pass-head"><div><p>APMC VASHI · INSPECTION CASE</p><h2>{item.id}</h2><span>{item.reason} · Assigned by {item.assignedBy}</span></div></div>
     <div style={{ padding: '0 1.4rem 1.4rem', display: 'grid', gap: '1rem' }}>
       <div className="verification-groups">
-        <section className="verify-group"><h3>Trader Information</h3><div className="read-only"><span>Trader</span><strong>{item.trader}</strong></div><div className="read-only"><span>Shop</span><strong>{item.shop}</strong></div><div className="read-only"><span>Priority</span><strong>{item.priority}</strong></div></section>
+        <section className="verify-group"><h3>Trader Information</h3><div className="read-only"><span>Trader</span><strong>{item.trader}</strong></div><div className="read-only"><span>Shop</span><strong>{item.shop}</strong></div><div className="read-only"><span>Reason</span><strong>{item.reason}</strong></div><div className="read-only"><span>Assigned By</span><strong>{item.assignedBy}</strong></div><div className="read-only"><span>Priority</span><strong>{item.priority}</strong></div>{item.note && <div className="read-only"><span>Note</span><strong>{item.note}</strong></div>}</section>
         <section className="verify-group"><h3>Recent Billing Summary</h3>{item.billingSummary.map((bill) => <div className="read-only" key={bill.id}><span>{bill.id} · {bill.date}</span><strong>{bill.commodity} · {money(bill.amount)} · {bill.status}</strong></div>)}</section>
       </div>
       <div className="verification-groups">
-        <section className="verify-group"><h3>Previous Field Visits</h3>{traderVisits.length ? traderVisits.map((visit) => <div className="read-only" key={visit.id}><span>{visit.id} · {visit.date}</span><strong>{visit.commodity} · {visit.status}</strong></div>) : <div className="read-only"><span>No prior visits recorded for this trader.</span></div>}</section>
-        <section className="verify-group"><h3>Supporting Documents</h3>{item.documents.length ? item.documents.map((doc) => <div className="document-row" key={doc}><Download size={18}/><span><strong>{doc}</strong></span></div>) : <div className="read-only"><span>No supporting documents attached.</span></div>}</section>
+        <section className="verify-group"><h3>Previous Inspection History</h3>{traderVisits.length ? traderVisits.map((visit) => <div className="read-only" key={visit.id}><span>{visit.id} · {visit.date}</span><strong>{visit.commodity} · {visit.status}</strong></div>) : <div className="read-only"><span>No prior visits recorded for this trader.</span></div>}</section>
+        <section className="verify-group"><h3>Previous Remarks</h3>{previousRemarks.length ? previousRemarks.map((row) => <div className="read-only" key={row.id}><span>{row.id} · {row.createdDate}</span><strong>{row.inspectorRemarks}</strong></div>) : <div className="read-only"><span>No previous remarks on record for this trader.</span></div>}</section>
       </div>
       <article className="panel">
-        <PanelTitle title="Inspection Notes & Decision" note={readOnly ? 'Read-only view' : 'Record findings and select a decision'}/>
-        <label className="field"><span>Inspector Remarks</span><textarea value={remarks} disabled={readOnly} onChange={(event) => setRemarks(event.target.value)} placeholder="Record inspection notes for this case"/></label>
-        {!readOnly && <div className="checklist" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: '.6rem' }}>{['Reviewed', 'Cleared', 'Escalated'].map((option) => <label key={option}><input type="radio" name="decision" checked={decision === option} onChange={() => setDecision(option)}/><span>{option}</span></label>)}</div>}
-        {readOnly && <div className="read-only" style={{ marginTop: '.6rem' }}><span>Decision</span><strong>{item.decision || 'Pending'}</strong></div>}
+        <PanelTitle title="Recommended Action" note="System-suggested next step based on priority and status"/>
+        <div className="read-only"><span>Recommendation</span><strong>{recommendedAction(item)}</strong></div>
+        <label className="field" style={{ marginTop: '.7rem' }}><span>Inspector Remarks</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Record findings for this case"/></label>
       </article>
     </div>
-    {!readOnly && <div className="modal-actions"><button className="button secondary" onClick={saveReview}>Save Review</button><button className="button secondary" onClick={escalate}><Flag size={16}/> Escalate</button><button className="button primary" onClick={closeCase}>Close Case</button></div>}
-    {readOnly && <div className="modal-actions"><button className="button primary" onClick={close}>Close</button></div>}
+    <div className="modal-actions">
+      <button className="button secondary" onClick={startInspection}><ClipboardCheck size={16}/> Start Inspection</button>
+      <button className="button secondary" onClick={markReviewed}>Mark Reviewed</button>
+      <button className="button secondary" onClick={escalate}><Flag size={16}/> Escalate</button>
+      <button className="button primary" onClick={clearCase}>Clear</button>
+    </div>
   </section></div>
 }
 
@@ -273,6 +318,7 @@ export function InspectionHistory() {
   const visits = useVisits()
   const submitted = useMemo(() => visits.filter((row) => row.status === 'Submitted'), [visits])
   const [filters, setFilters] = useState({ date: '', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
+  const [viewing, setViewing] = useState(null)
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = useMemo(() => submitted.filter((row) =>
     (!filters.date || row.date === filters.date) &&
@@ -296,9 +342,23 @@ export function InspectionHistory() {
         <label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>All Statuses</option><option>Submitted</option></select></label>
         <button className="button secondary" onClick={clear}>Clear filters</button>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit Number</th><th>Trader</th><th>Commodity</th><th>Visit Date</th><th>Inspection Status</th><th>Outcome</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.traderName}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td><td>{row.remarks ? 'Flagged for review' : 'Recorded'}</td><td className="table-actions"><Link to="/inspector/history">View</Link><button title="Download" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit Number</th><th>Trader</th><th>Commodity</th><th>Visit Date</th><th>Inspection Status</th><th>Outcome</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.traderName}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td><td>{row.remarks ? 'Flagged for review' : 'Recorded'}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button><button title="Download" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {submitted.length} inspection records</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
     </article>
+    {viewing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewing(null)}><X size={19}/></button>
+      <div className="modal-pass-head"><div><p>APMC VASHI · INSPECTION DETAILS</p><h2>{viewing.id}</h2><span>{viewing.date}, {viewing.time} · <Status>{viewing.status}</Status></span></div></div>
+      <div className="modal-pass-grid">
+        <PassItem label="Visit Number" value={viewing.id}/><PassItem label="Visit Date" value={viewing.date}/><PassItem label="Inspector Name" value={viewing.inspector}/>
+        <PassItem label="Trader Name" value={viewing.traderName}/><PassItem label="Shop" value={viewing.shop}/><PassItem label="Commodity" value={viewing.commodity}/>
+        <PassItem label="Physical Stock Observed" value={viewing.stockObserved || '—'}/><PassItem label="Status" value={viewing.status}/><PassItem label="Submitted Date & Time" value={`${viewing.date}, ${viewing.time}`}/>
+      </div>
+      <div style={{ padding: '0 1.4rem 1.4rem', display: 'grid', gap: '.7rem' }}>
+        <div className="read-only"><span>Inspection Notes</span><strong>{viewing.notes || '—'}</strong></div>
+        <div className="read-only"><span>Remarks</span><strong>{viewing.remarks || '—'}</strong></div>
+        <div className="read-only"><span>Uploaded Photos</span><strong>{viewing.photo ? `${viewing.photo.name} · ${viewing.photo.status}` : 'No photo uploaded'}</strong></div>
+      </div>
+      <div className="modal-actions"><button className="button primary" onClick={() => setViewing(null)}>Close</button></div>
+    </section></div>}
   </section>
 }
 
