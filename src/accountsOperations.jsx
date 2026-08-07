@@ -210,19 +210,28 @@ export function AccountsDashboard() {
   const payments = usePayments()
   const receipts = useReceipts()
   const activity = useActivity()
-  const today = todayLabel()
-  const todaysCollection = payments.filter((row) => row.paymentDate === today).reduce((sum, row) => sum + row.amount, 0)
+  const [market, setMarket] = useState('All Markets')
+  const [dateRange, setDateRange] = useState('All Time')
+  const [customRange, setCustomRange] = useState({ from: '', to: '' })
+  const filteredPayments = payments.filter((row) => matchesDateRange(row.paymentDate, dateRange, customRange))
+  const filteredReceipts = receipts.filter((row) => matchesDateRange(row.paymentDate, dateRange, customRange))
+  const periodCollection = filteredPayments.reduce((sum, row) => sum + row.amount, 0)
   const augustLedger = ledger.filter((row) => row.month === 'August 2026')
   const outstandingFees = augustLedger.reduce((sum, row) => sum + row.outstanding, 0)
   const pendingReconciliation = augustLedger.filter((row) => reconciliationStatus(row) !== 'Matched').length
-  const receiptsToday = receipts.filter((row) => row.paymentDate === today).length
+  const clear = () => { setMarket('All Markets'); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }
   return <section>
     <Head title="Accounts Dashboard"/>
+    <div className="dashboard-filters">
+      <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+      <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
+      <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
+    </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Today's Collection" value={money(todaysCollection)} note="Payments recorded today"/>
+      <Kpi label="Collection" value={money(periodCollection)} note={`Payments recorded · ${dateRange}`}/>
       <Kpi label="Outstanding Fees" value={money(outstandingFees)} note="Across all traders this month"/>
       <Kpi label="Pending Reconciliation" value={String(pendingReconciliation).padStart(2, '0')} note="Statements needing review"/>
-      <Kpi label="Receipts Generated Today" value={String(receiptsToday).padStart(2, '0')} note="Digital receipts issued"/>
+      <Kpi label="Receipts Generated" value={String(filteredReceipts.length).padStart(2, '0')} note={`Digital receipts issued · ${dateRange}`}/>
     </div>
     <div className="ops-grid">
       <article className="panel"><PanelTitle title="Recent Activity" note="Payments, receipts, external payment entries and closing updates"/><div className="timeline">{activity.slice(0, 6).map((row) => <div key={row.id}><i className={`dot ${row.type === 'Payment Received' ? 'green' : row.type === 'External Payment Recorded' ? 'amber' : 'blue'}`}/><strong>{row.type} · {row.detail}</strong><span>{row.date} · {row.time}</span></div>)}</div></article>

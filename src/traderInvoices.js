@@ -32,3 +32,14 @@ export function markInvoiceExited(id, exitDetails) {
   notify()
   return updated
 }
+
+export function updateInvoice(id, patch) {
+  let updated = null
+  invoiceRows = invoiceRows.map((row) => { if (row.id !== id) return row; updated = { ...row, ...patch, edited: true }; return updated })
+  notify()
+  return updated
+}
+
+export function cancelInvoice(id, reason) {
+  return updateInvoice(id, { status: 'Cancelled', cancelReason: reason || '' })
+}

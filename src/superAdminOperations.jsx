@@ -230,10 +230,19 @@ export function SuperAdminDashboard() {
   const pendingApprovals = traders.filter((row) => row.status === 'Pending Approval' || row.status === 'Approved by Management').length
   const activeGates = masterConfigs.gate.seed.filter((row) => row.status === 'Active').length
   const activeCommodities = commodities.filter((row) => row.status === 'Active').length
-  const recentAdminActivity = auditRows.slice(0, 5)
+  const [market, setMarket] = useState('All Markets')
+  const [dateRange, setDateRange] = useState('All Time')
+  const [customRange, setCustomRange] = useState({ from: '', to: '' })
+  const recentAdminActivity = auditRows.filter((row) => matchesDateRange(row.timestamp, dateRange, customRange)).slice(0, 5)
   const recentLogins = [...users].sort((a, b) => b.lastLogin.localeCompare(a.lastLogin)).slice(0, 5)
+  const clear = () => { setMarket('All Markets'); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }
   return <section>
     <Head title="Super Admin Dashboard" description="System administration overview — configuration, users, and platform health."/>
+    <div className="dashboard-filters">
+      <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}><option>All Markets</option>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+      <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
+      <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
+    </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Total Users" value={String(users.length).padStart(2, '0')} note="Across all roles"/>
       <Kpi label="Active Traders" value={String(activeTraders).padStart(2, '0')} note="Onboarded and active"/>

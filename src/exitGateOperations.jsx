@@ -48,16 +48,20 @@ function ExitTable({ rows: list }) { return <div className="table-wrap"><table c
 
 export function ExitDashboard() {
   const rows = useExitRows()
-  const [filters, setFilters] = useState({ date: '2026-08-05', gate: 'All Gates', shift: 'All Shifts' })
+  const [filters, setFilters] = useState({ market: 'All Markets', dateRange: 'All Time', customRange: { from: '', to: '' }, gate: 'All Gates', shift: 'All Shifts' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const filtered = useMemo(() => rows.filter((row) => (filters.gate === 'All Gates' || row.exitGate === filters.gate) && (filters.shift === 'All Shifts' || shiftOf(row.time) === filters.shift)), [rows, filters])
+  const updateCustom = (key, value) => setFilters((current) => ({ ...current, customRange: { ...current.customRange, [key]: value } }))
+  const filtered = useMemo(() => rows.filter((row) => (filters.gate === 'All Gates' || row.exitGate === filters.gate) && (filters.shift === 'All Shifts' || shiftOf(row.time) === filters.shift) && matchesDateRange(row.date, filters.dateRange, filters.customRange)), [rows, filters])
   const totalQuantity = filtered.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
+  const clear = () => setFilters({ market: 'All Markets', dateRange: 'All Time', customRange: { from: '', to: '' }, gate: 'All Gates', shift: 'All Shifts' })
   return <section>
     <Head title="Exit Gate Dashboard"><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
     <div className="dashboard-filters">
-      <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
+      <label>Market<select value={filters.market} onChange={(event) => update('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
       <label>Exit Gate<select value={filters.gate} onChange={(event) => update('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
       <label>Shift<select value={filters.shift} onChange={(event) => update('shift', event.target.value)}><option>All Shifts</option><option>Morning</option><option>Evening</option></select></label>
+      <DateRangeField value={filters.dateRange} onChange={(value) => update('dateRange', value)} custom={filters.customRange} onCustomChange={updateCustom}/>
+      <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
       <Kpi label="Today's Exit Register Entries" value={String(filtered.length).padStart(2, '0')} note="Exit register entries created today"/>
