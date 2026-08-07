@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
 import { useActiveCommodityNames } from './masterCommodities'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
+import { useApp } from './state'
+import { translateLabel } from './i18n'
 
 export const exitOperationsNav = [
   { label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard },
@@ -36,7 +38,7 @@ function nextRegNo() { return `ER-2026-${seq++}` }
 function shiftOf(time) { const [hourPart] = time.split(':'); const hour = Number(hourPart); const hour24 = time.includes('PM') && hour !== 12 ? hour + 12 : hour; return hour24 < 14 ? 'Morning' : 'Evening' }
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
-function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View logs</ButtonLink>}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong>{value}</strong><small>{note}</small></article> }
 function Field({ label, value, type = 'text', onChange, onKeyDown, error, hint, placeholder }) { return <label className="field"><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)} onKeyDown={onKeyDown}/>{hint && <small className="field-hint">{hint}</small>}{error && <small className="field-error">{error}</small>}</label> }

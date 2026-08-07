@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
+import { useApp } from './state'
+import { translateLabel } from './i18n'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -143,7 +145,7 @@ function recordManualPayment({ statementNumber, trader, amount, mode, bankName, 
 }
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
-function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View all</ButtonLink>}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Field({ label, value, type = 'text', onChange, error, placeholder, full = false, readOnly = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><input type={type} value={value} placeholder={placeholder} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, Camera, CheckCircle2, ClipboardList, CreditCard, Download, Eye, FileText, History, LayoutDashboard, Percent, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, Upload, X } from 'lucide-react'
 import { getActiveRate, todayDateKey } from './commodityRates'
@@ -8,6 +8,8 @@ import { useEntryFees } from './entryFees'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { addLocalPurchase, nextLocalPurchaseId, totalLocalPurchaseForMonth, useLocalPurchases } from './localPurchases'
+import { useApp } from './state'
+import { translateLabel } from './i18n'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -97,9 +99,25 @@ function getNotifications() { return notifications }
 function useNotifications() { return useSyncExternalStore(notifSubscribe, getNotifications) }
 function markRead(id) { notifications = notifications.map((row) => row.id === id ? { ...row, read: true } : row); notifNotify() }
 function markAllRead() { notifications = notifications.map((row) => ({ ...row, read: true })); notifNotify() }
+function pushNotification(row) { if (notifications.some((item) => item.id === row.id)) return; notifications = [row, ...notifications]; notifNotify() }
+function parseDueDate(label) { const [day, mon, year] = label.split(' '); return new Date(`${mon} ${day}, ${year}`) }
+function generateFeeReminders(invoices, statements, localPurchases) {
+  const now = new Date()
+  const stamp = { date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) }
+  monthsFromInvoices(invoices).forEach((monthKey) => {
+    const statement = computeStatement(monthKey, invoices, statements, localPurchases)
+    if (statement.outstanding <= 0) return
+    const daysToDue = Math.ceil((parseDueDate(statement.dueDate) - now) / 86400000)
+    if (daysToDue < 0) {
+      pushNotification({ id: `OVERDUE-${statement.statementNumber}`, title: 'Payment Due Date Passed', message: `Fees payment of ${money(statement.outstanding)} for ${monthKey} was due on ${statement.dueDate} and is now overdue.`, ...stamp, read: false })
+    } else if (daysToDue <= 7) {
+      pushNotification({ id: `DUE-${statement.statementNumber}`, title: 'Payment Due Amount Reminder', message: `Fees payment of ${money(statement.outstanding)} for ${monthKey} is due by ${statement.dueDate} (${daysToDue} day${daysToDue === 1 ? '' : 's'} left).`, ...stamp, read: false })
+    }
+  })
+}
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
-function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link, children }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View history</ButtonLink>}{children}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Field({ label, value, type = 'text', onChange, error, placeholder, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
@@ -158,6 +176,7 @@ export function TraderDashboard() {
   const invoices = useInvoices()
   const statements = useStatements()
   const localPurchases = useLocalPurchases()
+  useEffect(() => { generateFeeReminders(invoices, statements, localPurchases) }, [invoices, statements, localPurchases])
   const [filters, setFilters] = useState({ date: '2026-08-05', commodity: 'All Commodities' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = useMemo(() => invoices.filter((row) => filters.commodity === 'All Commodities' || row.commodity === filters.commodity), [invoices, filters])
@@ -570,6 +589,10 @@ export function TransactionHistory() {
 }
 
 export function Notifications() {
+  const invoices = useInvoices()
+  const statements = useStatements()
+  const localPurchases = useLocalPurchases()
+  useEffect(() => { generateFeeReminders(invoices, statements, localPurchases) }, [invoices, statements, localPurchases])
   const list = useNotifications()
   const unreadCount = list.filter((row) => !row.read).length
   return <section>

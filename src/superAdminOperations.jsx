@@ -4,6 +4,7 @@ import { addCommodity, isDuplicateCommodityName, toggleCommodityStatus, updateCo
 import { addTrader, nextTraderId, pushApprovalEvent, setTraderStatus, useApprovalEvents, useTraders } from './traderApprovals'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, matchesDateRange } from './filters'
+import { useApp } from './state'
 
 export const superAdminOperationsNav = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: BarChart3 },
@@ -156,7 +157,7 @@ let languages = [
   { code: 'hi', name: 'Hindi', displayName: 'हिन्दी', direction: 'Left to Right', completion: 100, status: 'Active' },
   { code: 'mr', name: 'Marathi', displayName: 'मराठी', direction: 'Left to Right', completion: 100, status: 'Active' },
 ]
-import { translationEntries, labelSeed } from './i18n'
+import { translationEntries, labelSeed, translateLabel } from './i18n'
 
 const integrations = [
   { id: 'INT-1', name: 'ICICI Payment Gateway', category: 'Payment', health: 'Healthy', latency: '210 ms', lastSync: '06 Aug 2026, 11:05 AM', webhook: 'Active', apiKey: 'icic_live_••••••••4f2a' },
@@ -193,7 +194,7 @@ const systemHealth = { database: 'Healthy', server: 'Healthy', api: 'Degraded' }
 /* Shared small helpers (per-file convention used throughout this portal) */
 /* ---------------------------------------------------------------------- */
 
-function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Status({ children }) {
