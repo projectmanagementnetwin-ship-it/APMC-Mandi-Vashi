@@ -157,7 +157,7 @@ function InvoiceTemplate({ invoice, copyLabel }) {
 
 function InvoiceModal({ invoice, close, justGenerated = false }) {
   const [copy, setCopy] = useState('Buyer Copy')
-  const downloadPdf = () => { const blob = new Blob([`APMC Digital Mandi - Tax Invoice\n${invoice.id}\n${invoice.date}, ${invoice.time}\nTrader: ${currentTrader.name} (${currentTrader.license})\nBuyer: ${invoice.buyerName || '-'}\nCommodity: ${invoice.commodity}\nQuantity: ${invoice.quantity} ${invoice.unit}\nRate: ${money(invoice.rate)}\nTotal Amount: ${money(invoice.totalAmount)}\nGenerated through APMC Digital Mandi`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${invoice.id}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadPdf = () => { const blob = new Blob([`APMC Digital Mandi - Tax Invoice\n${invoice.id}\n${invoice.date}, ${invoice.time}\nTrader: ${currentTrader.name} (${currentTrader.license})\nBuyer: ${invoice.buyerName || '-'}\nCommodity: ${invoice.commodity}\nQuantity: ${invoice.quantity} ${invoice.unit}\nRate: ${money(invoice.rate)}\nTotal Amount: ${money(invoice.totalAmount)}\nGenerated through APMC Digital Mandi`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${invoice.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
   const printCopy = (label) => { setCopy(label); setTimeout(() => window.print(), 60) }
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={close}><X size={19}/></button>
     <InvoiceTemplate invoice={invoice} copyLabel={copy}/>
@@ -165,7 +165,7 @@ function InvoiceModal({ invoice, close, justGenerated = false }) {
     <div className="modal-actions">
       <button className="button secondary" onClick={() => printCopy('Exit Gate Copy')}><Printer size={16}/> Print Exit Gate Copy</button>
       <button className="button secondary" onClick={() => printCopy('Buyer Copy')}><Printer size={16}/> Print Buyer Copy</button>
-      <button className="button secondary" onClick={downloadPdf}><Download size={16}/> Download PDF</button>
+      <button className="button secondary" onClick={downloadPdf}><Download size={16}/> Download</button>
       {justGenerated && <ButtonLink to="/trader/invoices">View Invoice History</ButtonLink>}
       <button className="button primary" onClick={close}>{justGenerated ? 'New Invoice' : 'Close'}</button>
     </div>
@@ -306,7 +306,7 @@ export function InvoiceHistory() {
     row.buyerName.toLowerCase().includes(filters.buyer.toLowerCase()) &&
     (filters.status === 'All Statuses' || row.status === filters.status)
   ), [invoices, filters])
-  const downloadRow = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nBuyer: ${row.buyerName || '-'}\n${row.commodity} · ${row.quantity} ${row.unit} @ ${money(row.rate)}\nTotal: ${money(row.totalAmount)}\nStatus: ${row.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadRow = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nBuyer: ${row.buyerName || '-'}\n${row.commodity} · ${row.quantity} ${row.unit} @ ${money(row.rate)}\nTotal: ${money(row.totalAmount)}\nStatus: ${row.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
   const clear = () => setFilters({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', commodity: 'All Commodities', invoiceNo: '', buyer: '', status: 'All Statuses' })
   return <section>
     <Head title="Invoice History"><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create Invoice</ButtonLink></Head>
@@ -320,7 +320,7 @@ export function InvoiceHistory() {
         <DateRangeField value={filters.daterange} onChange={(value) => change('daterange', value)} custom={filters.customRange} onCustomChange={changeCustom}/>
         <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Quantity</th><th>Rate</th><th>Total Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}{row.edited && <small className="muted" style={{ display: 'block' }}>Edited</small>}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{money(row.rate)}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button>{row.status === 'Generated' && <button title="Edit Invoice" onClick={() => setEditing(row)}>Edit</button>}{row.status === 'Generated' && <button title="Cancel Invoice" onClick={() => setCancelling(row)}>Cancel</button>}<button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download PDF" onClick={() => downloadRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Quantity</th><th>Rate</th><th>Total Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}{row.edited && <small className="muted" style={{ display: 'block' }}>Edited</small>}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{money(row.rate)}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button>{row.status === 'Generated' && <button title="Edit Invoice" onClick={() => setEditing(row)}>Edit</button>}{row.status === 'Generated' && <button title="Cancel Invoice" onClick={() => setCancelling(row)}>Cancel</button>}<button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download" onClick={() => downloadRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {invoices.length} invoices</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
     </article>
     {viewing && <InvoiceModal invoice={viewing} close={() => setViewing(null)}/>}
@@ -384,7 +384,7 @@ export function FeesSummary() {
   const [showStatement, setShowStatement] = useState(false)
   const statement = computeStatement(month, invoices, statements, localPurchases)
   const monthLocalPurchases = localPurchases.filter((row) => row.trader === currentTrader.name && row.monthKey === month)
-  const downloadStatement = () => { const file = new Blob([`APMC Digital Mandi - Fee Statement\n${statement.statementNumber} · ${month}\nGross Sales: ${money(statement.grossSales)}\nLess Local Purchase: ${money(statement.localPurchase)}\nNet Fee-Applicable Sales: ${money(statement.netSales)}\nAPMC Market Fee (${statement.marketFeeRate}%): ${money(statement.marketFee)}\nGovernment Fee (${statement.governmentFeeRate}%): ${money(statement.governmentFee)}\n--------------------------------\nTotal Amount Payable: ${money(statement.totalPayable)}\nPaid: ${money(statement.paidAmount)}\nOutstanding: ${money(statement.outstanding)}\nStatus: ${statement.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${statement.statementNumber}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadStatement = () => { const file = new Blob([`APMC Digital Mandi - Fee Statement\n${statement.statementNumber} · ${month}\nGross Sales: ${money(statement.grossSales)}\nLess Local Purchase: ${money(statement.localPurchase)}\nNet Fee-Applicable Sales: ${money(statement.netSales)}\nAPMC Market Fee (${statement.marketFeeRate}%): ${money(statement.marketFee)}\nGovernment Fee (${statement.governmentFeeRate}%): ${money(statement.governmentFee)}\n--------------------------------\nTotal Amount Payable: ${money(statement.totalPayable)}\nPaid: ${money(statement.paidAmount)}\nOutstanding: ${money(statement.outstanding)}\nStatus: ${statement.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${statement.statementNumber}.txt`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
     <Head title="Fees Summary"/>
     <div className="dashboard-filters">
@@ -410,7 +410,7 @@ export function FeesSummary() {
       <div className="ops-system" style={{ marginBottom: 0 }}><span><strong>Status</strong> <Status>{statement.status}</Status></span><span><strong>Paid</strong> {money(statement.paidAmount)}</span><span><strong>Outstanding</strong> {money(statement.outstanding)}</span></div>
       <div className="page-actions" style={{ marginTop: '.9rem' }}>
         <button className="button secondary" onClick={() => setShowStatement(true)}>View Statement</button>
-        <button className="button secondary" onClick={downloadStatement}><Download size={16}/> Download Statement (PDF)</button>
+        <button className="button secondary" onClick={downloadStatement}><Download size={16}/> Download Statement</button>
         <ButtonLink primary to={`/trader/payments?month=${encodeURIComponent(month)}`}>Proceed to Payment</ButtonLink>
       </div>
     </article>
@@ -514,7 +514,7 @@ export function Payments() {
     setReceipt({ number: receiptNo, amount: statement.outstanding, date: paidDate, txnRef, method })
     setQr(null); setGateway(null)
   }
-  const downloadReceipt = () => { const file = new Blob([`APMC Digital Mandi - Payment Receipt\n${receipt.number}\nStatement: ${statement.statementNumber}\nTransaction Reference: ${receipt.txnRef}\nPayment Method: ${receipt.method}\nAmount Paid: ${money(receipt.amount)}\nPayment Date: ${receipt.date}\nStatus: Successful`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.pdf`; link.click(); URL.revokeObjectURL(link.href); pushAudit({ activity: 'Receipt Downloaded', reference: receipt.number, status: 'Info', details: `Receipt downloaded for ${statement.statementNumber}` }) }
+  const downloadReceipt = () => { const file = new Blob([`APMC Digital Mandi - Payment Receipt\n${receipt.number}\nStatement: ${statement.statementNumber}\nTransaction Reference: ${receipt.txnRef}\nPayment Method: ${receipt.method}\nAmount Paid: ${money(receipt.amount)}\nPayment Date: ${receipt.date}\nStatus: Successful`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.txt`; link.click(); URL.revokeObjectURL(link.href); pushAudit({ activity: 'Receipt Downloaded', reference: receipt.number, status: 'Info', details: `Receipt downloaded for ${statement.statementNumber}` }) }
   return <section>
     <Head title="Payments"/>
     <div className="dashboard-filters"><label>Statement Month<select value={month} onChange={(event) => changeMonth(event.target.value)}>{months.map((option) => <option key={option}>{option}</option>)}</select></label></div>

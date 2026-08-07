@@ -838,9 +838,9 @@ export function SystemReports() {
   const commodities = useMasterCommodities()
   const [report, setReport] = useState('user')
   const [toast, setToast] = useState('')
-  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href); setToast(`${systemReportTypes.find(([key]) => key === report)[1]} exported as ${format.toUpperCase()}.`) }
+  const exportFile = () => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.txt`; link.click(); URL.revokeObjectURL(link.href); setToast(`${systemReportTypes.find(([key]) => key === report)[1]} exported.`) }
   return <section>
-    <Head title="System Reports" description="Administrative reports only — no business/financial dashboards."><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> PDF</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Excel</button><button className="button secondary" onClick={() => exportFile('csv')}><Download size={16}/> CSV</button></Head>
+    <Head title="System Reports" description="Administrative reports only — no business/financial dashboards."><button className="button secondary" onClick={exportFile}><Download size={16}/> Export Report</button></Head>
     {toast && <Toast message={toast} onClose={() => setToast('')}/>}
     <article className="panel">
       <div className="filters">{systemReportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>

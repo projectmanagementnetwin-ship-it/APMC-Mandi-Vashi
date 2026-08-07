@@ -352,7 +352,7 @@ export function InspectionHistory() {
     (filters.status === 'All Statuses' || row.status === filters.status) &&
     `${row.id} ${row.traderName} ${row.notes}`.toLowerCase().includes(filters.search.toLowerCase())
   ), [submitted, filters])
-  const download = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nTrader: ${row.traderName}\nCommodity: ${row.commodity}\nNotes: ${row.notes}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const download = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nTrader: ${row.traderName}\nCommodity: ${row.commodity}\nNotes: ${row.notes}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
   const clear = () => setFilters({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
   return <section>
     <Head title="Inspection History"><ButtonLink primary to="/inspector/field-visit"><Plus size={16}/> Start Field Visit</ButtonLink></Head>

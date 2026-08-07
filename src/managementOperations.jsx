@@ -857,9 +857,9 @@ export function ManagementReports() {
   const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const clear = () => setFilters({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
-  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${reportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href) }
+  const exportFile = () => { const file = new Blob([`APMC Digital Mandi - ${reportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.txt`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
-    <Head title="Reports & Analytics"><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> PDF Export</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Excel Export</button></Head>
+    <Head title="Reports & Analytics"><button className="button secondary" onClick={exportFile}><Download size={16}/> Export Report</button></Head>
     <FilterBar fields={['market', 'daterange', 'month', 'fy', 'commodity', 'trader']} values={filters} onChange={change} onClear={clear}/>
     <article className="panel">
       <div className="filters">{reportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>
