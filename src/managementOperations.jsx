@@ -7,6 +7,8 @@ import { requestFollowUp, useFollowUps } from './followUps'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
+import { useLedger } from './accountsOperations'
+import { useReconciliationChain } from './reconciliationChain'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -722,6 +724,8 @@ export function InspectionMonitoring() {
 export function FinancialMonitoring() {
   const goodsMovement = useGoodsMovementSummary()
   const followUps = useFollowUps()
+  const ledger = useLedger()
+  const chain = useReconciliationChain(ledger)
   const [showPendingFees, setShowPendingFees] = useState(false)
   const [followUpToast, setFollowUpToast] = useState('')
   const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
@@ -788,6 +792,11 @@ export function FinancialMonitoring() {
     <article className="panel">
       <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => filters.trader === 'All Traders' || row.trader === filters.trader).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
     </article>
     {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
   </section>

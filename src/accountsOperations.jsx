@@ -1,10 +1,12 @@
 ﻿import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
+import { AlertTriangle, Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
+import { useLocalPurchases } from './localPurchases'
+import { useReconciliationChain } from './reconciliationChain'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -44,6 +46,7 @@ function ledgerNotify() { ledgerListeners.forEach((fn) => fn()) }
 function ledgerSubscribe(fn) { ledgerListeners.add(fn); return () => ledgerListeners.delete(fn) }
 function getLedger() { return ledgerRows }
 function useLedger() { return useSyncExternalStore(ledgerSubscribe, getLedger) }
+export { useLedger, getLedger }
 function updateLedgerRow(statementNumber, patch) { ledgerRows = ledgerRows.map((row) => row.statementNumber === statementNumber ? { ...row, ...patch } : row); ledgerNotify() }
 function reconciliationStatus(row) { if (row.amountPaid <= 0) return 'Pending'; if (row.amountPaid < row.totalPayable) return 'Short Payment'; if (row.amountPaid > row.totalPayable) return 'Over Payment'; return 'Matched' }
 
@@ -383,6 +386,8 @@ export function ReconciliationDashboard() {
   const ledger = useLedger()
   const payments = usePayments()
   const goodsMovement = useGoodsMovementSummary()
+  const localPurchases = useLocalPurchases()
+  const chain = useReconciliationChain(ledger)
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
   const [marketFilter, setMarketFilter] = useState('All Markets')
@@ -413,12 +418,18 @@ export function ReconciliationDashboard() {
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
     <article className="panel">
-      <PanelTitle title="Local Purchase Reconciliation" note="Local purchase deductions declared by traders before fee calculation, verified against the gross sales value"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Local Purchase Declared</th><th>Net Sales (Fee-Applicable)</th><th>% of Gross</th><th>Status</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{row.grossSales ? `${((row.localPurchase / row.grossSales) * 100).toFixed(1)}%` : '0.0%'}</td><td><Status>{row.localPurchase > 0 ? 'Verified' : 'Not Applicable'}</Status></td></tr>)}</tbody></table></div>
+      <PanelTitle title="Local Purchase Reconciliation" note="Local purchase entries recorded by traders, cross-checked against the selected seller trader's own market activity"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Bill Number</th><th>Trader</th><th>Purchased From</th><th>Amount</th><th>Month</th><th>Verification</th></tr></thead><tbody>{localPurchases.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.id}><td>{row.billNumber}</td><td>{row.trader}</td><td>{row.vendor}</td><td>{money(row.amount)}</td><td>{row.monthKey}</td><td><Status>{row.verified === false ? 'Unverified' : row.verified === true ? 'Verified' : '—'}</Status></td></tr>)}</tbody></table></div>
+      {!localPurchases.length && <p className="muted">No local purchase entries recorded yet.</p>}
     </article>
     <article className="panel">
       <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}

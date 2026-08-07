@@ -5,6 +5,8 @@ import { addTrader, nextTraderId, pushApprovalEvent, setTraderStatus, useApprova
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, matchesDateRange } from './filters'
 import { useApp } from './state'
+import { useLedger } from './accountsOperations'
+import { useReconciliationChain } from './reconciliationChain'
 
 export const superAdminOperationsNav = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: BarChart3 },
@@ -432,6 +434,9 @@ const emptyTraderForm = () => ({ name: '', gstin: '', pan: '', mobile: '', email
 
 export function TraderManagementAdmin() {
   const rows = useTraders()
+  const ledger = useLedger()
+  const chain = useReconciliationChain(ledger)
+  const [chainTraderFilter, setChainTraderFilter] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [creating, setCreating] = useState(false)
@@ -473,6 +478,15 @@ export function TraderManagementAdmin() {
         {row.status === 'Active' && <button title="Deactivate" onClick={() => setStatus(row, 'Inactive', 'Trader Deactivated')}><Lock size={15}/></button>}
         {row.status === 'Inactive' && <button title="Activate" onClick={() => setStatus(row, 'Active', 'Trader Activated')}><Unlock size={15}/></button>}
       </td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={chainTraderFilter} onChange={(event) => setChainTraderFilter(event.target.value)}/></label>
+        <label className="filter-actions"><button className="button secondary" onClick={() => setChainTraderFilter('')}>Clear Filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => row.trader.toLowerCase().includes(chainTraderFilter.toLowerCase())).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
     </article>
     {creating && <ScrollModal eyebrow="APMC SUPER ADMIN · ADD TRADER" title="Create New Trader" subtitle="New trader records are created as Pending Approval and routed to Management for review." close={() => setCreating(false)} actions={<><button className="button secondary" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" onClick={createTrader}>Save &amp; Send for Approval</button></>}>
       <div className="form-grid">

@@ -10,6 +10,8 @@ import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { addLocalPurchase, nextLocalPurchaseId, totalLocalPurchaseForMonth, useLocalPurchases } from './localPurchases'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
+import { useTraders } from './traderApprovals'
+import { validateLocalPurchaseSeller } from './reconciliationChain'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -124,7 +126,7 @@ function Field({ label, value, type = 'text', onChange, error, placeholder, full
 function Select({ label, value, options, onChange, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
 function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
 function Status({ children }) {
-  const tone = ['Generated', 'Paid', 'Success', 'Read'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
+  const tone = ['Generated', 'Paid', 'Success', 'Read', 'Verified'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Cancelled', 'Failed'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Draft', 'Pending', 'Info', 'Unread', 'No Fees Due'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
     : { background: '#fff3d8', color: '#b45309' }
@@ -193,7 +195,6 @@ export function TraderDashboard() {
   return <section>
     <Head title="Trader Dashboard"><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create New Bill</ButtonLink></Head>
     <div className="dashboard-filters">
-      <label>Market<select defaultValue="All Markets">{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
       <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
       <label>Commodity<select value={filters.commodity} onChange={(event) => update('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
     </div>
@@ -424,10 +425,13 @@ export function FeesSummary() {
   </section>
 }
 
-const emptyLocalPurchaseForm = () => ({ vendor: '', billNumber: '', amount: '', date: new Date().toISOString().slice(0, 10), method: 'Cash' })
+const OTHER_VENDOR = 'Other / Non-Registered Vendor'
+const emptyLocalPurchaseForm = () => ({ seller: '', otherVendor: '', billNumber: '', amount: '', date: new Date().toISOString().slice(0, 10), method: 'Cash' })
 
 export function LocalPurchase() {
   const rows = useLocalPurchases().filter((row) => row.trader === currentTrader.name)
+  const registeredTraders = useTraders().filter((row) => row.status === 'Active' && row.name !== currentTrader.name)
+  const goodsMovement = useGoodsMovementSummary()
   const [form, setForm] = useState(emptyLocalPurchaseForm())
   const [document, setDocument] = useState(null)
   const [errors, setErrors] = useState({})
@@ -436,7 +440,8 @@ export function LocalPurchase() {
   const addDocument = (name) => setDocument({ name, size: '0.8 MB' })
   const validate = () => {
     const next = {}
-    if (!form.vendor.trim()) next.vendor = 'Enter the local vendor name.'
+    if (!form.seller) next.seller = 'Select the registered trader or vendor you purchased from.'
+    if (form.seller === OTHER_VENDOR && !form.otherVendor.trim()) next.otherVendor = 'Enter the vendor name.'
     if (!form.billNumber.trim()) next.billNumber = 'Enter the bill or invoice number.'
     if (!form.amount || Number(form.amount) <= 0) next.amount = 'Enter a valid purchase amount.'
     if (!form.date) next.date = 'Select the purchase date.'
@@ -444,21 +449,26 @@ export function LocalPurchase() {
   }
   const save = () => {
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const vendorName = form.seller === OTHER_VENDOR ? form.otherVendor.trim() : form.seller
+    const { verified, note } = validateLocalPurchaseSeller(vendorName, goodsMovement)
     const dateLabel = new Date(form.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
     const monthKey = new Date(form.date).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
-    const entry = { id: nextLocalPurchaseId(), trader: currentTrader.name, vendor: form.vendor.trim(), billNumber: form.billNumber.trim(), amount: Number(form.amount), date: dateLabel, monthKey, method: form.method, document: document?.name || null }
+    const entry = { id: nextLocalPurchaseId(), trader: currentTrader.name, vendor: vendorName, billNumber: form.billNumber.trim(), amount: Number(form.amount), date: dateLabel, monthKey, method: form.method, document: document?.name || null, verified, verificationNote: note }
     addLocalPurchase(entry)
-    pushAudit({ activity: 'Local Purchase Recorded', reference: entry.billNumber, details: `Local purchase of ${money(entry.amount)} recorded from ${entry.vendor} for ${monthKey}` })
-    setToast(`Local purchase of ${money(entry.amount)} added — it will automatically reduce ${monthKey}'s fee-applicable sales.`)
+    pushAudit({ activity: 'Local Purchase Recorded', reference: entry.billNumber, details: `Local purchase of ${money(entry.amount)} recorded from ${entry.vendor} for ${monthKey} · ${verified ? 'Verified' : 'Unverified'} against market records` })
+    setToast(verified
+      ? `Local purchase of ${money(entry.amount)} added and verified against ${vendorName}'s market activity — it will automatically reduce ${monthKey}'s fee-applicable sales.`
+      : `Local purchase of ${money(entry.amount)} added but could not be verified — ${note} It will still reduce ${monthKey}'s fee-applicable sales, but is flagged for review in reconciliation.`)
     setForm(emptyLocalPurchaseForm()); setDocument(null); setErrors({})
   }
   return <section>
     <Head title="Local Purchase"><ButtonLink to="/trader/fees"><Percent size={16}/> View Fees Summary</ButtonLink></Head>
     {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
     <article className="panel">
-      <PanelTitle title="Record Local Purchase" note="Goods purchased locally in the market — captured like a bill, deducted automatically from that month's fee-applicable sales"/>
+      <PanelTitle title="Record Local Purchase" note="Goods purchased locally from a registered market trader — captured like a bill, validated against market records, and deducted automatically from that month's fee-applicable sales"/>
       <div className="form-grid">
-        <Field label="Local Vendor / Trader Name *" value={form.vendor} onChange={(value) => update({ vendor: value })} error={errors.vendor}/>
+        <label className="field"><span>Purchased From *</span><select value={form.seller} onChange={(event) => update({ seller: event.target.value, otherVendor: '' })}><option value="">Select registered trader</option>{registeredTraders.map((trader) => <option key={trader.id} value={trader.name}>{trader.name}</option>)}<option value={OTHER_VENDOR}>{OTHER_VENDOR}</option></select>{errors.seller && <small className="field-error">{errors.seller}</small>}</label>
+        {form.seller === OTHER_VENDOR && <Field label="Vendor Name *" value={form.otherVendor} onChange={(value) => update({ otherVendor: value })} error={errors.otherVendor}/>}
         <Field label="Bill / Invoice Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber}/>
         <Field label="Purchase Amount *" type="number" value={form.amount} onChange={(value) => update({ amount: value })} error={errors.amount}/>
         <Field label="Purchase Date *" type="date" value={form.date} onChange={(value) => update({ date: value })} error={errors.date}/>
@@ -472,7 +482,7 @@ export function LocalPurchase() {
     </article>
     <article className="panel">
       <PanelTitle title="Local Purchase History" note={`${rows.length} entries recorded across all months`}/>
-      {rows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Bill Number</th><th>Vendor</th><th>Date</th><th>Month</th><th>Method</th><th>Amount</th><th>Document</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.billNumber}</td><td>{row.vendor}</td><td>{row.date}</td><td>{row.monthKey}</td><td>{row.method}</td><td>{money(row.amount)}</td><td>{row.document || '—'}</td></tr>)}</tbody></table></div> : <p className="muted">No local purchase entries recorded yet.</p>}
+      {rows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Bill Number</th><th>Purchased From</th><th>Date</th><th>Month</th><th>Method</th><th>Amount</th><th>Verification</th><th>Document</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.billNumber}</td><td>{row.vendor}</td><td>{row.date}</td><td>{row.monthKey}</td><td>{row.method}</td><td>{money(row.amount)}</td><td><Status>{row.verified === false ? 'Unverified' : row.verified === true ? 'Verified' : '—'}</Status>{row.verificationNote && <small className="field-hint" style={{ display: 'block' }}>{row.verificationNote}</small>}</td><td>{row.document || '—'}</td></tr>)}</tbody></table></div> : <p className="muted">No local purchase entries recorded yet.</p>}
     </article>
   </section>
 }
