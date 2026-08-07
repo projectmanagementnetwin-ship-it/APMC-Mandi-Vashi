@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck,
 import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
 import { useEntryFees } from './entryFees'
 import { useGoodsMovementSummary } from './goodsMovement'
+import { requestFollowUp, useFollowUps } from './followUps'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -699,6 +700,9 @@ export function InspectionMonitoring() {
 
 export function FinancialMonitoring() {
   const goodsMovement = useGoodsMovementSummary()
+  const followUps = useFollowUps()
+  const [showPendingFees, setShowPendingFees] = useState(false)
+  const [followUpToast, setFollowUpToast] = useState('')
   const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
   const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
@@ -712,9 +716,11 @@ export function FinancialMonitoring() {
   const filteredTraders = topTraders.filter((row) => (filters.trader === 'All Traders' || row.name === filters.trader) && (filters.status === 'All Statuses' || row.status === filters.status))
   const highestOutstanding = [...filteredTraders].filter((row) => row.outstanding > 0).sort((a, b) => b.outstanding - a.outstanding)
   const highestPaying = [...filteredTraders].filter((row) => row.outstanding === 0).sort((a, b) => b.fees - a.fees)
+  const followUpFor = (trader) => followUps.find((row) => row.trader === trader && row.status === 'Pending')
+  const sendFollowUp = (row) => { requestFollowUp({ trader: row.name, outstanding: row.outstanding, requestedBy: currentManager.name }); setFollowUpToast(`Follow-up request sent to the Inspector team for ${row.name}.`) }
   return <section>
     <ChartStyles/>
-    <Head title="Financial Monitoring" description="Executive financial overview, read-only."/>
+    <Head title="Financial Monitoring" description="Executive financial overview, read-only."><button className="button primary" onClick={() => setShowPendingFees(true)}><AlertTriangle size={16}/> Pending Fees ({topTraders.filter((row) => row.outstanding > 0).length})</button></Head>
     <FilterBar fields={['date', 'month', 'fy', 'trader', 'status']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Gross Sales" value={money(grossSales)} note="Current month, all traders"/>
@@ -747,9 +753,13 @@ export function FinancialMonitoring() {
       </article>
       <article className="panel">
         <PanelTitle title="Highest Outstanding Traders" note="Traders with pending fees"/>
-        <div className="table-wrap"><table className="data-table"><thead><tr><th>Rank</th><th>Trader</th><th>Outstanding</th><th>Days Pending</th><th>Status</th><th>Actions</th></tr></thead><tbody>{highestOutstanding.map((row, index) => <tr key={row.name}><td>{index + 1}</td><td>{row.name}</td><td>{money(row.outstanding)}</td><td>{row.daysPending}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="View Profile" onClick={() => setProfile(row.name)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+        <div className="table-wrap"><table className="data-table"><thead><tr><th>Rank</th><th>Trader</th><th>Outstanding</th><th>Days Pending</th><th>Status</th><th>Actions</th></tr></thead><tbody>{highestOutstanding.map((row, index) => <tr key={row.name}><td>{index + 1}</td><td>{row.name}</td><td>{money(row.outstanding)}</td><td>{row.daysPending}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="View Profile" onClick={() => setProfile(row.name)}><Eye size={15}/></button>{followUpFor(row.name) ? <span className="status" style={{ background: '#e3f0f4', color: '#29647a' }}>Follow-up Sent</span> : <button className="link-button" onClick={() => sendFollowUp(row)}>Follow Up</button>}</td></tr>)}</tbody></table></div>
       </article>
     </div>
+    {followUpToast && <Toast message={followUpToast} onClose={() => setFollowUpToast('')}/>}
+    {showPendingFees && <ScrollModal eyebrow="APMC MANAGEMENT · PENDING FEES" title="Pending Fees — Traders" subtitle="Traders with outstanding fees. Send a follow-up to route collection to the Inspector team." close={() => setShowPendingFees(false)}>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Outstanding</th><th>Days Pending</th><th>Status</th><th>Action</th></tr></thead><tbody>{topTraders.filter((row) => row.outstanding > 0).sort((a, b) => b.outstanding - a.outstanding).map((row) => <tr key={row.name}><td>{row.name}</td><td>{money(row.outstanding)}</td><td>{row.daysPending}</td><td><Status>{row.status}</Status></td><td className="table-actions">{followUpFor(row.name) ? <span className="status" style={{ background: '#e3f0f4', color: '#29647a' }}>Follow-up Sent</span> : <button className="button secondary" onClick={() => sendFollowUp(row)}>Follow Up</button>}</td></tr>)}</tbody></table></div>
+    </ScrollModal>}
     <article className="panel">
       <PanelTitle title="Monthly Financial Summary" note="Read-only, last 6 months"/>
       <div className="table-wrap mgmt-table-zebra"><table className="data-table"><thead><tr><th>Month</th><th>Revenue</th><th>Fees</th><th>Outstanding</th></tr></thead><tbody>{monthlyTrend.map((row) => <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td><td>{money(row.fees)}</td><td>{money(row.outstanding)}</td></tr>)}</tbody></table></div>

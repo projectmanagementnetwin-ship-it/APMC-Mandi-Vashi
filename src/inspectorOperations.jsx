@@ -4,6 +4,7 @@ import { AlertTriangle, BarChart3, Camera, CheckCircle2, ClipboardCheck, Downloa
 import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate, useCommodityRates } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
 import { useGoodsMovementSummary } from './goodsMovement'
+import { resolveFollowUp, useFollowUps } from './followUps'
 
 export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
@@ -115,6 +116,8 @@ function activityTone(type) { return type === 'Case Escalated' ? 'amber' : type 
 
 export function InspectorDashboard() {
   const goodsMovement = useGoodsMovementSummary()
+  const followUps = useFollowUps()
+  const pendingFollowUps = followUps.filter((row) => row.status === 'Pending')
   const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const cases = useCases()
@@ -153,6 +156,10 @@ export function InspectorDashboard() {
         <ButtonLink to="/inspector/review-queue"><Flag size={17}/> Open Inspection Cases</ButtonLink>
       </div></article>
     </div>
+    <article className="panel">
+      <PanelTitle title="Fee Collection Follow-ups" note="Pending fee follow-up requests received from APMC Management"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Outstanding</th><th>Requested By</th><th>Date</th><th>Actions</th></tr></thead><tbody>{pendingFollowUps.map((row) => <tr key={row.id}><td>{row.trader}</td><td>{money(row.outstanding)}</td><td>{row.requestedBy}</td><td>{row.date}</td><td className="table-actions"><button className="button secondary" onClick={() => resolveFollowUp(row.id, 'Followed Up')}>Mark Followed Up</button></td></tr>)}{!pendingFollowUps.length && <tr><td colSpan="5" className="muted">No pending fee follow-up requests.</td></tr>}</tbody></table></div>
+    </article>
     <article className="panel">
       <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
