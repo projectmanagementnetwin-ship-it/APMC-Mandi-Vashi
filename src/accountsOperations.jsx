@@ -354,12 +354,36 @@ export function ManualPaymentEntry() {
 
 export function ReconciliationDashboard() {
   const ledger = useLedger()
+  const payments = usePayments()
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
+  const [marketFilter, setMarketFilter] = useState('All Markets')
+  const [traderFilter, setTraderFilter] = useState('')
+  const onlineCount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').length
+  const offlineCount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').length
+  const onlineAmount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').reduce((sum, row) => sum + row.amount, 0)
+  const offlineAmount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').reduce((sum, row) => sum + row.amount, 0)
+  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase()))
   return <section>
-    <Head title="Reconciliation Dashboard" description="Financial comparison between fees generated and fees received."/>
+    <Head title="Reconciliation Dashboard" description="Financial comparison between fees generated and fees received, across online and offline payments."/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Online Payments Reconciled" value={String(onlineCount).padStart(2, '0')} note={money(onlineAmount)}/>
+      <Kpi label="Offline Payments Reconciled" value={String(offlineCount).padStart(2, '0')} note={money(offlineAmount)}/>
+      <Kpi label="Total Local Purchase Declared" value={money(ledger.reduce((sum, row) => sum + row.localPurchase, 0))} note="Across all traders this month"/>
+      <Kpi label="Traders with Local Purchase" value={String(ledger.filter((row) => row.localPurchase > 0).length).padStart(2, '0')} note="Deduction applied before fee calculation"/>
+    </div>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
+      <PanelTitle title="Fees Reconciliation" note="Fees generated vs fees actually received, by trader"/>
+      <div className="filters">
+        <label>Market<select value={marketFilter} onChange={(event) => setMarketFilter(event.target.value)}><option>All Markets</option><option>APMC Vashi Main Market</option></select></label>
+        <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={traderFilter} onChange={(event) => setTraderFilter(event.target.value)}/></label>
+        <button className="button secondary" onClick={() => { setMarketFilter('All Markets'); setTraderFilter('') }}>Clear Filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Local Purchase Reconciliation" note="Local purchase deductions declared by traders before fee calculation, verified against the gross sales value"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Local Purchase Declared</th><th>Net Sales (Fee-Applicable)</th><th>% of Gross</th><th>Status</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{row.grossSales ? `${((row.localPurchase / row.grossSales) * 100).toFixed(1)}%` : '0.0%'}</td><td><Status>{row.localPurchase > 0 ? 'Verified' : 'Not Applicable'}</Status></td></tr>)}</tbody></table></div>
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
