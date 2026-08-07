@@ -108,10 +108,10 @@ function Status({ children }) {
   return <span className="status" style={tone}>{children}</span>
 }
 
-function InvoiceTemplate({ invoice }) {
+function InvoiceTemplate({ invoice, copyLabel }) {
   return <article className="gate-pass">
     <div className="pass-top">
-      <div><p>AGRICULTURAL PRODUCE MARKET COMMITTEE, VASHI</p><h2>Tax Invoice</h2><span>{invoice.id} · Generated through APMC Digital Mandi</span></div>
+      <div><p>AGRICULTURAL PRODUCE MARKET COMMITTEE, VASHI</p><h2>Tax Invoice</h2><span>{invoice.id} · Generated through APMC Digital Mandi</span>{copyLabel && <span className="status status-blue" style={{ display: 'inline-block', marginTop: '.5rem' }}>{copyLabel}</span>}</div>
       <div className="qr"><QrCode size={78}/><small>Scan to verify invoice</small></div>
     </div>
     <div className="pass-grid">
@@ -130,11 +130,15 @@ function InvoiceTemplate({ invoice }) {
 }
 
 function InvoiceModal({ invoice, close, justGenerated = false }) {
+  const [copy, setCopy] = useState('Buyer Copy')
   const downloadPdf = () => { const blob = new Blob([`APMC Digital Mandi - Tax Invoice\n${invoice.id}\n${invoice.date}, ${invoice.time}\nTrader: ${currentTrader.name} (${currentTrader.license})\nBuyer: ${invoice.buyerName || '-'}\nCommodity: ${invoice.commodity}\nQuantity: ${invoice.quantity} ${invoice.unit}\nRate: ${money(invoice.rate)}\nTotal Amount: ${money(invoice.totalAmount)}\nGenerated through APMC Digital Mandi`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${invoice.id}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
+  const printCopy = (label) => { setCopy(label); setTimeout(() => window.print(), 60) }
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={close}><X size={19}/></button>
-    <InvoiceTemplate invoice={invoice}/>
+    <InvoiceTemplate invoice={invoice} copyLabel={copy}/>
+    <p className="muted" style={{ padding: '0 1.4rem', margin: '-.5rem 0 .5rem', fontSize: '.76rem' }}>Print two copies of this bill — one for the Exit Gate operator and one for the buyer's own reference.</p>
     <div className="modal-actions">
-      <button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print Invoice</button>
+      <button className="button secondary" onClick={() => printCopy('Exit Gate Copy')}><Printer size={16}/> Print Exit Gate Copy</button>
+      <button className="button secondary" onClick={() => printCopy('Buyer Copy')}><Printer size={16}/> Print Buyer Copy</button>
       <button className="button secondary" onClick={downloadPdf}><Download size={16}/> Download PDF</button>
       {justGenerated && <ButtonLink to="/trader/invoices">View Invoice History</ButtonLink>}
       <button className="button primary" onClick={close}>{justGenerated ? 'New Invoice' : 'Close'}</button>
