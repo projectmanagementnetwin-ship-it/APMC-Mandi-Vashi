@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react'
-import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
+﻿import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, GitCompare, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
 import { useEntryFees } from './entryFees'
 import { useGoodsMovementSummary } from './goodsMovement'
@@ -12,6 +12,7 @@ export const managementOperationsNav = [
   { label: 'Trader Monitoring', path: '/management/trader-monitoring', icon: Users },
   { label: 'Inspection Monitoring', path: '/management/inspection-monitoring', icon: ClipboardCheck },
   { label: 'Financial Monitoring', path: '/management/financial-monitoring', icon: Landmark },
+  { label: 'Bank Reconciliation', path: '/management/bank-reconciliation', icon: GitCompare },
   { label: 'Reports & Analytics', path: '/management/reports', icon: BarChart3 },
   { label: 'Circulars & Announcements', path: '/management/circulars', icon: Megaphone },
   { label: 'Notifications', path: '/management/notifications', icon: Bell },
@@ -90,6 +91,22 @@ const traderFlags = {
 }
 function riskLevelFor(outstanding, caseCount) { if (outstanding > 15000 || caseCount >= 2) return 'High'; if (outstanding > 0) return 'Medium'; return 'Low' }
 const topTraders = Object.entries(traderFinance).map(([name, fin]) => ({ name, ...fin })).sort((a, b) => b.sales - a.sales)
+
+let bankReconSeq = 1
+let bankTransactions = [
+  { id: 'BANK-88341987', date: '25 Jul 2026', bank: 'ICICI Bank', type: 'Credit', amount: 5000, reference: 'ICICI-TXN-88341987', matchedTrader: 'Shree Ganesh Dry Fruits', matchedReceipt: 'RCPT-2026-7001', status: 'Matched' },
+  { id: 'BANK-08061140', date: '06 Aug 2026', bank: 'HDFC Bank', type: 'Credit', amount: 10400, reference: 'NEFT-VS-08061140', matchedTrader: 'Vardhman Spices', matchedReceipt: 'RCPT-2026-7002', status: 'Matched' },
+  { id: 'BANK-004521', date: '05 Aug 2026', bank: 'Bank of Maharashtra', type: 'Credit', amount: 3000, reference: 'CHQ-004521', matchedTrader: 'Mahalaxmi Foods', matchedReceipt: 'RCPT-2026-7003', status: 'Matched' },
+  { id: 'BANK-88342115', date: '06 Aug 2026', bank: 'ICICI Bank', type: 'Credit', amount: 2200, reference: 'ICICI-TXN-88342115', matchedTrader: 'Sindhu Spice Traders', matchedReceipt: 'RCPT-2026-7004', status: 'Matched' },
+  { id: 'BANK-88345501', date: '06 Aug 2026', bank: 'ICICI Bank', type: 'Credit', amount: 4750, reference: 'ICICI-TXN-88345501', matchedTrader: null, matchedReceipt: null, status: 'Unmatched' },
+  { id: 'BANK-88345720', date: '06 Aug 2026', bank: 'ICICI Bank', type: 'Debit', amount: 150, reference: 'BANK-CHG-08061', matchedTrader: null, matchedReceipt: null, status: 'Unmatched' },
+]
+const bankReconListeners = new Set()
+function bankReconNotify() { bankReconListeners.forEach((fn) => fn()) }
+function bankReconSubscribe(fn) { bankReconListeners.add(fn); return () => bankReconListeners.delete(fn) }
+function getBankTransactions() { return bankTransactions }
+function useBankTransactions() { return useSyncExternalStore(bankReconSubscribe, getBankTransactions) }
+function reconcileBankTransaction(id, trader) { bankTransactions = bankTransactions.map((row) => row.id === id ? { ...row, status: 'Matched', matchedTrader: trader, matchedReceipt: `MANUAL-${bankReconSeq++}` } : row); bankReconNotify() }
 const highAttentionTraders = Object.entries(traderFlags).map(([name, flag]) => ({ name, reasons: flag.reasons, caseCount: flag.reasons.length, outstanding: traderFinance[name].outstanding, status: traderFinance[name].status, pendingDays: traderFinance[name].daysPending, riskLevel: riskLevelFor(traderFinance[name].outstanding, flag.reasons.length) }))
 
 const todaySnapshot = { dateKey: '2026-08-06', entryVehicles: 3, exitVehicles: 2, transactions: 14, revenue: 715800, feesCollected: 12600, receiptsGenerated: 2 }
@@ -769,6 +786,39 @@ export function FinancialMonitoring() {
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
     {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
+  </section>
+}
+
+/* ---------------------------------------------------------------------- */
+/* 5B. Bank Reconciliation                                                */
+/* ---------------------------------------------------------------------- */
+
+export function BankReconciliation() {
+  const transactions = useBankTransactions()
+  const [manualMatch, setManualMatch] = useState(null)
+  const [selectedTrader, setSelectedTrader] = useState('')
+  const [toast, setToast] = useState('')
+  const matched = transactions.filter((row) => row.status === 'Matched')
+  const unmatched = transactions.filter((row) => row.status === 'Unmatched')
+  const totalCredits = transactions.filter((row) => row.type === 'Credit').reduce((sum, row) => sum + row.amount, 0)
+  const openMatch = (row) => { setManualMatch(row); setSelectedTrader(topTraders[0]?.name || '') }
+  const confirmMatch = () => { reconcileBankTransaction(manualMatch.id, selectedTrader); setToast(`${manualMatch.id} reconciled against ${selectedTrader}.`); setManualMatch(null) }
+  return <section>
+    <Head title="Bank Reconciliation" description="Every APMC payment reconciled against the bank statement."/>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Total Bank Credits" value={money(totalCredits)} note="All incoming bank transactions"/>
+      <Kpi label="Matched Transactions" value={String(matched.length).padStart(2, '0')} note="Reconciled against system receipts"/>
+      <Kpi label="Unmatched Transactions" value={String(unmatched.length).padStart(2, '0')} note="Require manual reconciliation" tone={unmatched.length > 0 ? 'amber' : 'teal'}/>
+      <Kpi label="Reconciliation Rate" value={`${transactions.length ? Math.round((matched.length / transactions.length) * 100) : 100}%`} note="Matched vs total transactions"/>
+    </div>
+    <article className="panel">
+      <PanelTitle title="Bank Statement Reconciliation" note="ICICI Bank, HDFC Bank and Bank of Maharashtra — consolidated view"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Bank Transaction ID</th><th>Date</th><th>Bank</th><th>Type</th><th>Amount</th><th>Bank Reference</th><th>Matched Trader</th><th>Matched Receipt</th><th>Status</th><th>Actions</th></tr></thead><tbody>{transactions.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.date}</td><td>{row.bank}</td><td>{row.type}</td><td>{money(row.amount)}</td><td>{row.reference}</td><td>{row.matchedTrader || '—'}</td><td>{row.matchedReceipt || '—'}</td><td><Status>{row.status}</Status></td><td className="table-actions">{row.status === 'Unmatched' && row.type === 'Credit' ? <button className="button secondary" onClick={() => openMatch(row)}><GitCompare size={15}/> Reconcile</button> : <span className="muted">—</span>}</td></tr>)}</tbody></table></div>
+    </article>
+    {manualMatch && <ScrollModal eyebrow="APMC MANAGEMENT · BANK RECONCILIATION" title={`Reconcile ${manualMatch.id}`} subtitle={`${money(manualMatch.amount)} credited on ${manualMatch.date} · ${manualMatch.reference}`} close={() => setManualMatch(null)} actions={<><button className="button secondary" onClick={() => setManualMatch(null)}>Cancel</button><button className="button primary" onClick={confirmMatch}>Confirm Match</button></>}>
+      <label className="field"><span>Match to Trader</span><select value={selectedTrader} onChange={(event) => setSelectedTrader(event.target.value)}>{topTraders.map((row) => <option key={row.name}>{row.name}</option>)}</select></label>
+    </ScrollModal>}
   </section>
 }
 
