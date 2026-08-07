@@ -308,7 +308,7 @@ const systemHealth = { database: 'Healthy', server: 'Healthy', api: 'Degraded' }
 /* Shared small helpers (per-file convention used throughout this portal) */
 /* ---------------------------------------------------------------------- */
 
-function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
 function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Status({ children }) {

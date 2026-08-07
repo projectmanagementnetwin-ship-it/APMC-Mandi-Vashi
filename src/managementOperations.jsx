@@ -203,7 +203,7 @@ const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports'
 /* Shared small helpers (per-file convention used throughout this portal) */
 /* ---------------------------------------------------------------------- */
 
-function Head({ title, description, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-actions">{children}</div>}</div> }
+function Head({ title, children }) { return <div className="page-heading ops-head"><div><h1>{title}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
 function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#b45309' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
 function Kpi({ label, value, note, tone = 'teal', badge }) { return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#b45309' }}>{badge}</span>}<span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
