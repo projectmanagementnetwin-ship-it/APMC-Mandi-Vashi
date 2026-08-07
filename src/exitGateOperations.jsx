@@ -1,8 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, ScanLine, ShieldCheck, Trash2, Upload, X, XCircle } from 'lucide-react'
+import { Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
 import { useActiveCommodityNames } from './masterCommodities'
-import { findInvoiceByNumber, markInvoiceExited } from './traderInvoices'
 
 export const exitOperationsNav = [
   { label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard },
@@ -15,7 +14,6 @@ const commodityTypes = ['Cashew W320', 'Black Pepper', 'Cardamom', 'Turmeric Fin
 const gates = ['GATE-01', 'GATE-02', 'GATE-03', 'GATE-04']
 const assignedGate = 'GATE-04'
 const units = ['Boxes', 'Bags']
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
 
 let seq = 1046
 const seedRows = [
@@ -104,27 +102,13 @@ export function ExitRegister() {
   const [document, setDocument] = useState(null)
   const [errors, setErrors] = useState({})
   const [savedEntry, setSavedEntry] = useState(null)
-  const [scanStatus, setScanStatus] = useState('idle')
-  const [scanMessage, setScanMessage] = useState('')
-  const [scannedInvoice, setScannedInvoice] = useState(null)
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const clearScan = (value) => { update({ billNumber: value }); setScanStatus('idle'); setScanMessage(''); setScannedInvoice(null) }
-  const scanBill = () => {
-    const number = form.billNumber.trim()
-    if (!number) { setScanStatus('invalid'); setScanMessage('Enter or scan a bill number first.'); setScannedInvoice(null); return }
-    const invoice = findInvoiceByNumber(number)
-    if (!invoice) { setScanStatus('invalid'); setScanMessage('No matching bill found in the system. Verify the bill number and rescan.'); setScannedInvoice(null); return }
-    if (invoice.status !== 'Generated') { setScanStatus('invalid'); setScanMessage(`This bill is ${invoice.status.toLowerCase()} and cannot authorise an exit.`); setScannedInvoice(null); return }
-    if (invoice.exitStatus === 'Exited') { setScanStatus('invalid'); setScanMessage('This bill has already been used for a previous vehicle exit.'); setScannedInvoice(null); return }
-    setScanStatus('valid'); setScanMessage(''); setScannedInvoice(invoice)
-    update({ purchaser: invoice.buyerName || form.purchaser, purchaserMobile: invoice.buyerMobile || form.purchaserMobile, commodity: invoice.commodity, quantity: String(invoice.quantity), unit: invoice.unit === 'Kg' ? form.unit : invoice.unit })
-  }
   const validate = () => {
     const next = {}
     if (!/^[A-Z]{2}\s?\d{2}\s?[A-Z]{1,3}\s?\d{4}$/i.test(form.vehicle.trim())) next.vehicle = 'Enter a valid vehicle number, e.g. MH 43 BK 7812.'
     if (!form.trader) next.trader = 'Select a trader / shopkeeper.'
     if (!form.purchaser.trim()) next.purchaser = 'Enter purchaser name.'
-    if (scanStatus !== 'valid') next.billNumber = 'Scan and validate a genuine trader bill before the gate can open.'
+    if (!form.billNumber.trim()) next.billNumber = 'Enter the bill number captured from the purchaser.'
     if (!form.billCount || Number(form.billCount) < 1) next.billCount = 'Enter bill count.'
     if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
     if (!form.destination.trim()) next.destination = 'Enter destination.'
@@ -134,11 +118,10 @@ export function ExitRegister() {
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
     const entry = { ...regMeta, exitGate: form.exitGate, vehicle: form.vehicle.toUpperCase(), trader: form.trader, purchaser: form.purchaser.trim(), purchaserMobile: form.purchaserMobile.trim(), billNumber: form.billNumber.trim(), billCount: Number(form.billCount), document, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, destination: form.destination.trim(), remarks: form.remarks.trim() }
     addRow(entry)
-    markInvoiceExited(scannedInvoice.id, { exitGate: form.exitGate, date: regMeta.date, time: regMeta.time })
     setSavedEntry(entry)
-    setForm(emptyForm()); setDocument(null); setErrors({}); setRegMeta(makeMeta()); setScanStatus('idle'); setScanMessage(''); setScannedInvoice(null)
+    setForm(emptyForm()); setDocument(null); setErrors({}); setRegMeta(makeMeta())
   }
-  const reset = () => { setForm(emptyForm()); setDocument(null); setErrors({}); setScanStatus('idle'); setScanMessage(''); setScannedInvoice(null) }
+  const reset = () => { setForm(emptyForm()); setDocument(null); setErrors({}) }
   return <section>
     <Head title="Exit Register"/>
     <div className="ops-system"><span><strong>Register No:</strong> {regMeta.id}</span><span><strong>Date:</strong> {regMeta.date}</span><span><strong>Time:</strong> {regMeta.time}</span><span><strong>Operator:</strong> {regMeta.operator}</span><em>Auto-assigned</em></div>
@@ -149,6 +132,7 @@ export function ExitRegister() {
         <TraderDropdown value={form.trader} onChange={(value) => update({ trader: value })} error={errors.trader}/>
         <Field label="Purchaser Name *" value={form.purchaser} onChange={(value) => update({ purchaser: value })} error={errors.purchaser} placeholder="Purchaser / buyer name"/>
         <Field label="Purchaser Mobile Number (optional)" value={form.purchaserMobile} onChange={(value) => update({ purchaserMobile: value })} placeholder="98765 43210"/>
+        <Field label="Bill Number *" value={form.billNumber} onChange={(value) => update({ billNumber: value })} error={errors.billNumber} placeholder="INV-2026-4101"/>
         <Field label="Bill Count *" type="number" value={form.billCount} onChange={(value) => update({ billCount: value })} error={errors.billCount} placeholder="1"/>
         <Select label="Commodity Type *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/>
         <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="48"/>
@@ -158,32 +142,8 @@ export function ExitRegister() {
       </div>
     </section>
     <section className="ops-section"><BillDocument document={document} setDocument={setDocument}/></section>
-    <section className="ops-section scan-gate-section">
-      <div className="scan-gate-head">
-        <h2><ScanLine size={19}/> Scan Exit Bill</h2>
-        <p>Ask the purchaser to present the bill generated by the trader. Scan or enter the bill number to authorise the gate — like a toll plaza barrier.</p>
-      </div>
-      <div className="scan-gate-row">
-        <Field label="Bill Number *" value={form.billNumber} onChange={clearScan} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); scanBill() } }} error={errors.billNumber} placeholder="INV-2026-4101" hint="Try INV-2026-4101 or INV-2026-4100 for a demo scan"/>
-        <button className="button primary" type="button" onClick={scanBill}><ScanLine size={16}/> Scan &amp; Validate</button>
-      </div>
-      <div className={`gate-barrier ${scanStatus}`}>
-        {scanStatus === 'valid' && scannedInvoice && <><ShieldCheck size={30}/><div><strong>GATE OPEN · Exit Authorised</strong><span>Valid bill {scannedInvoice.id} · {scannedInvoice.buyerName || 'Buyer on record'} · {money(scannedInvoice.totalAmount)}</span></div></>}
-        {scanStatus === 'invalid' && <><XCircle size={30}/><div><strong>GATE CLOSED · Invalid Bill</strong><span>{scanMessage}</span></div></>}
-        {scanStatus === 'idle' && <><AlertTriangle size={30}/><div><strong>GATE CLOSED · Awaiting Bill Scan</strong><span>Scan a valid trader-generated bill to open the gate.</span></div></>}
-      </div>
-    </section>
-    <section className="ops-section">
-      <p className="eyebrow">Register entry summary</p>
-      <div className="ops-system" style={{ marginBottom: 0 }}>
-        <span><strong>Register No.</strong> {regMeta.id}</span>
-        <span><strong>Vehicle</strong> {form.vehicle || '—'}</span>
-        <span><strong>Commodity</strong> {form.commodity}</span>
-        <span><strong>Quantity</strong> {form.quantity ? `${form.quantity} ${form.unit}` : '—'}</span>
-      </div>
-    </section>
     <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
-      <button className="button primary" type="button" onClick={save} disabled={scanStatus !== 'valid'} style={scanStatus !== 'valid' ? { opacity: .5, cursor: 'not-allowed' } : undefined}><CheckCircle2 size={18}/> Open Gate &amp; Save Exit Register</button>
+      <button className="button primary" type="button" onClick={save}><CheckCircle2 size={18}/> Save Exit Register</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
       <button className="button secondary" type="button" onClick={() => navigate('/exit-gate/dashboard')}>Cancel</button>
     </div>
@@ -193,7 +153,7 @@ export function ExitRegister() {
 
 function ExitRegisterSuccess({ entry, close }) {
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal exit-success"><button className="modal-close" onClick={close}><X size={19}/></button>
-    <div className="success-head"><ShieldCheck size={42}/><div><p>GATE OPENED · BILL VERIFIED</p><h2>Exit Authorised &amp; Entry Recorded</h2><span>The bill was validated against the trader's records. The exit register, dashboard and exit logs have been updated.</span></div></div>
+    <div className="success-head"><CheckCircle2 size={42}/><div><p>EXIT REGISTER SAVED</p><h2>Entry Recorded Successfully</h2><span>The exit register, dashboard and exit logs have been updated.</span></div></div>
     <div className="modal-pass-grid"><PassItem label="Register No." value={entry.id}/><PassItem label="Vehicle Number" value={entry.vehicle}/><PassItem label="Trader" value={entry.trader}/><PassItem label="Bill Number" value={entry.billNumber}/><PassItem label="Commodity" value={entry.commodity}/><PassItem label="Quantity" value={`${entry.quantity} ${entry.unit}`}/><PassItem label="Exit Gate" value={entry.exitGate}/><PassItem label="Date & Time" value={`${entry.date}, ${entry.time}`}/><PassItem label="Destination" value={entry.destination}/></div>
     <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><ButtonLink to="/exit-gate/logs">View Exit Logs</ButtonLink><button className="button primary" onClick={close}>New Register Entry</button></div>
   </section></div>
