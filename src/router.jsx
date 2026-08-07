@@ -20,7 +20,7 @@ function Login() {
   const { session, login } = useApp(); const navigate = useNavigate(); const location = useLocation()
   const [saved] = useState(() => { try { return JSON.parse(localStorage.getItem(rememberLoginKey)) } catch { return null } })
   const [username, setUsername] = useState(saved?.username || ''); const [password, setPassword] = useState(saved?.password || ''); const [roleId, setRoleId] = useState(saved?.roleId || roles[0].id)
-  const [remember, setRemember] = useState(Boolean(saved))
+  const [remember, setRemember] = useState(true)
   const [loggedOutMessage, setLoggedOutMessage] = useState(location.state?.loggedOut ? 'Logged out successfully.' : '')
   if (session) return <Navigate to={roles.find((r) => r.id === session.roleId).dashboard} replace />
   function submit(event) {
