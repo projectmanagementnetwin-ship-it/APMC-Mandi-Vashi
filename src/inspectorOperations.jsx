@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, BarChart3, Camera, CheckCircle2, ClipboardCheck, Download, Eye, Flag, History, LayoutDashboard, Plus, Search, Trash2, TrendingUp, Upload, X } from 'lucide-react'
 import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate, useCommodityRates } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
+import { useGoodsMovementSummary } from './goodsMovement'
 
 export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
@@ -113,6 +114,7 @@ function PhotoUpload({ photo, setPhoto }) {
 function activityTone(type) { return type === 'Case Escalated' ? 'amber' : type === 'Case Reviewed' || type === 'Inspection Completed' ? 'green' : 'blue' }
 
 export function InspectorDashboard() {
+  const goodsMovement = useGoodsMovementSummary()
   const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const cases = useCases()
@@ -151,6 +153,10 @@ export function InspectorDashboard() {
         <ButtonLink to="/inspector/review-queue"><Flag size={17}/> Open Inspection Cases</ButtonLink>
       </div></article>
     </div>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
   </section>
 }
 

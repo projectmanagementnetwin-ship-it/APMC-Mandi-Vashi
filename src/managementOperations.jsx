@@ -2,6 +2,7 @@
 import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
 import { useEntryFees } from './entryFees'
+import { useGoodsMovementSummary } from './goodsMovement'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -697,6 +698,7 @@ export function InspectionMonitoring() {
 /* ---------------------------------------------------------------------- */
 
 export function FinancialMonitoring() {
+  const goodsMovement = useGoodsMovementSummary()
   const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
   const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
@@ -751,6 +753,10 @@ export function FinancialMonitoring() {
     <article className="panel">
       <PanelTitle title="Monthly Financial Summary" note="Read-only, last 6 months"/>
       <div className="table-wrap mgmt-table-zebra"><table className="data-table"><thead><tr><th>Month</th><th>Revenue</th><th>Fees</th><th>Outstanding</th></tr></thead><tbody>{monthlyTrend.map((row) => <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td><td>{money(row.fees)}</td><td>{money(row.outstanding)}</td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
     {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
   </section>

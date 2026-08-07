@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Bell, Boxes, Building2, CheckCircle2, CreditCard, Database, DoorOpen, Download, Eye, FileText, Globe2, HardDrive, KeyRound, Lock, Megaphone, MessageSquare, Package, Percent, Plug, RefreshCcw, Search, Settings, ShieldCheck, Tags, Truck, Unlock, UserCog, Users, Workflow, X } from 'lucide-react'
 import { addCommodity, isDuplicateCommodityName, toggleCommodityStatus, updateCommodity, useMasterCommodities } from './masterCommodities'
 import { addTrader, nextTraderId, pushApprovalEvent, setTraderStatus, useApprovalEvents, useTraders } from './traderApprovals'
+import { useGoodsMovementSummary } from './goodsMovement'
 
 export const superAdminOperationsNav = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: BarChart3 },
@@ -337,6 +338,7 @@ function ScrollModal({ title, eyebrow, subtitle, close, children, actions, maxWi
 /* ---------------------------------------------------------------------- */
 
 export function SuperAdminDashboard() {
+  const goodsMovement = useGoodsMovementSummary()
   const commodities = useMasterCommodities()
   const traders = useTraders()
   const approvalEvents = useApprovalEvents()
@@ -390,6 +392,10 @@ export function SuperAdminDashboard() {
     <article className="panel">
       <PanelTitle title="Pending Approval Requests" note="Trader onboarding awaiting Management review or login activation"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License</th><th>Category</th><th>Status</th></tr></thead><tbody>{traders.filter((row) => row.status === 'Pending Approval' || row.status === 'Approved by Management').map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.license}</td><td>{row.category}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader — system-wide integrity check"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
   </section>
 }

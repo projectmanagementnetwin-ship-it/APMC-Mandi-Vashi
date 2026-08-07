@@ -5,6 +5,7 @@ import { getActiveRate, todayDateKey } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
 import { addInvoice, nextInvoiceNo, useInvoices } from './traderInvoices'
 import { useEntryFees } from './entryFees'
+import { useGoodsMovementSummary } from './goodsMovement'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -165,6 +166,7 @@ export function TraderDashboard() {
   const totalFeesDue = months.reduce((sum, month) => sum + computeStatement(month, invoices, statements).outstanding, 0)
   const entryFees = useEntryFees()
   const traderEntryFees = entryFees.filter((row) => row.trader === currentTrader.name)
+  const goodsMovement = useGoodsMovementSummary().filter((row) => row.trader === currentTrader.name)
   return <section>
     <Head title="Trader Dashboard"><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create New Bill</ButtonLink></Head>
     <div className="dashboard-filters">
@@ -189,6 +191,10 @@ export function TraderDashboard() {
     <article className="panel">
       <PanelTitle title="Goods Entry Fee Charges" note="Rs 150 gate entry fee collected against vehicles bringing goods for this trader"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt No.</th><th>Vehicle</th><th>Amount</th><th>Method</th><th>Date</th><th>Time</th></tr></thead><tbody>{traderEntryFees.slice(0, 6).map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.vehicle}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.date}</td><td>{row.time}</td></tr>)}{!traderEntryFees.length && <tr><td colSpan="6" className="muted">No entry fee receipts recorded yet.</td></tr>}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods brought into the market (Entry Gate) vs goods sold and exited (Exit Gate)"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}{!goodsMovement.length && <tr><td colSpan="5" className="muted">No entry or exit records yet.</td></tr>}</tbody></table></div>
     </article>
   </section>
 }
