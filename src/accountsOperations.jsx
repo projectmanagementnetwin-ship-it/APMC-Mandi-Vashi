@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+﻿import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
 
@@ -112,7 +112,7 @@ let notifications = [
   { id: 'NT-2', title: 'External Payment Recorded', message: 'NEFT payment of ₹10,400 recorded for Vardhman Spices against CS-2026-9002.', date: '06 Aug 2026', time: '11:05 AM', read: false },
   { id: 'NT-3', title: 'Receipt Generated', message: 'Receipt RCPT-2026-7002 generated for Vardhman Spices.', date: '06 Aug 2026', time: '11:06 AM', read: true },
   { id: 'NT-4', title: 'Monthly Closing Due', message: 'Monthly closing for August 2026 is due by 05 Sep 2026.', date: '06 Aug 2026', time: '08:00 AM', read: false },
-  { id: 'NT-5', title: 'Outstanding Payment Reminder', message: '3 traders have outstanding commission payments pending for August 2026.', date: '06 Aug 2026', time: '08:05 AM', read: false },
+  { id: 'NT-5', title: 'Outstanding Payment Reminder', message: '3 traders have outstanding fees payments pending for August 2026.', date: '06 Aug 2026', time: '08:05 AM', read: false },
   { id: 'NT-6', title: 'Reconciliation Pending', message: '4 statements require reconciliation review this month.', date: '05 Aug 2026', time: '05:30 PM', read: true },
 ]
 const notifListeners = new Set()
@@ -160,9 +160,9 @@ function ledgerFor(statementNumber) { return ledgerRows.find((row) => row.statem
 function StatementModal({ statementNumber, close }) {
   const row = ledgerFor(statementNumber)
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={close}><X size={19}/></button>
-    <div className="modal-pass-head"><div><p>APMC VASHI · COMMISSION STATEMENT</p><h2>{row.statementNumber}</h2><span>{row.trader} · {row.month}</span></div></div>
+    <div className="modal-pass-head"><div><p>APMC VASHI · FEE STATEMENT</p><h2>{row.statementNumber}</h2><span>{row.trader} · {row.month}</span></div></div>
     <div className="modal-pass-grid">
-      <PassItem label="Gross Sales" value={money(row.grossSales)}/><PassItem label="Local Purchase" value={money(row.localPurchase)}/><PassItem label="Net Commissionable Sales" value={money(row.netSales)}/>
+      <PassItem label="Gross Sales" value={money(row.grossSales)}/><PassItem label="Local Purchase" value={money(row.localPurchase)}/><PassItem label="Net Fee-Applicable Sales" value={money(row.netSales)}/>
       <PassItem label="APMC Market Fee (0.75%)" value={money(row.marketFee)}/><PassItem label="Government Fee (0.50%)" value={money(row.governmentFee)}/><PassItem label="Total Payable" value={money(row.totalPayable)}/>
       <PassItem label="Amount Paid" value={money(row.amountPaid)}/><PassItem label="Outstanding Amount" value={money(row.outstanding)}/><PassItem label="Payment Status" value={row.paymentStatus}/>
     </div>
@@ -184,7 +184,7 @@ function LedgerDetailModal({ statementNumber, close }) {
     <div style={{ padding: '0 1.4rem 1.4rem', display: 'grid', gap: '1rem' }}>
       <div className="verification-groups">
         <section className="verify-group"><h3>Trader Information</h3><div className="read-only"><span>Trader</span><strong>{row.trader}</strong></div><div className="read-only"><span>License Number</span><strong>{row.license}</strong></div><div className="read-only"><span>Shop</span><strong>{trader?.shopNumber || '—'}</strong></div><div className="read-only"><span>Mobile</span><strong>{trader?.mobile || '—'}</strong></div></section>
-        <section className="verify-group"><h3>Statement Summary</h3><div className="read-only"><span>Statement Number</span><strong>{row.statementNumber}</strong></div><div className="read-only"><span>Gross Sales</span><strong>{money(row.grossSales)}</strong></div><div className="read-only"><span>Local Purchase</span><strong>{money(row.localPurchase)}</strong></div><div className="read-only"><span>Net Commissionable Sales</span><strong>{money(row.netSales)}</strong></div></section>
+        <section className="verify-group"><h3>Statement Summary</h3><div className="read-only"><span>Statement Number</span><strong>{row.statementNumber}</strong></div><div className="read-only"><span>Gross Sales</span><strong>{money(row.grossSales)}</strong></div><div className="read-only"><span>Local Purchase</span><strong>{money(row.localPurchase)}</strong></div><div className="read-only"><span>Net Fee-Applicable Sales</span><strong>{money(row.netSales)}</strong></div></section>
       </div>
       <div className="verification-groups">
         <section className="verify-group"><h3>Fee Breakup</h3><div className="read-only"><span>APMC Fee (0.75%)</span><strong>{money(row.marketFee)}</strong></div><div className="read-only"><span>Government Fee (0.50%)</span><strong>{money(row.governmentFee)}</strong></div><div className="read-only"><span>Total Payable</span><strong>{money(row.totalPayable)}</strong></div><div className="read-only"><span>Outstanding Balance</span><strong>{money(row.outstanding)}</strong></div></section>
@@ -211,14 +211,14 @@ export function AccountsDashboard() {
   const today = todayLabel()
   const todaysCollection = payments.filter((row) => row.paymentDate === today).reduce((sum, row) => sum + row.amount, 0)
   const augustLedger = ledger.filter((row) => row.month === 'August 2026')
-  const outstandingCommission = augustLedger.reduce((sum, row) => sum + row.outstanding, 0)
+  const outstandingFees = augustLedger.reduce((sum, row) => sum + row.outstanding, 0)
   const pendingReconciliation = augustLedger.filter((row) => reconciliationStatus(row) !== 'Matched').length
   const receiptsToday = receipts.filter((row) => row.paymentDate === today).length
   return <section>
     <Head title="Accounts Dashboard"/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Today's Collection" value={money(todaysCollection)} note="Payments recorded today"/>
-      <Kpi label="Outstanding Commission" value={money(outstandingCommission)} note="Across all traders this month"/>
+      <Kpi label="Outstanding Fees" value={money(outstandingFees)} note="Across all traders this month"/>
       <Kpi label="Pending Reconciliation" value={String(pendingReconciliation).padStart(2, '0')} note="Statements needing review"/>
       <Kpi label="Receipts Generated Today" value={String(receiptsToday).padStart(2, '0')} note="Digital receipts issued"/>
     </div>
@@ -244,7 +244,7 @@ export function FeeLedger() {
   return <section>
     <Head title="Fee Ledger" description="Single source of truth for every trader's financial status."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Commissionable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => {
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Fee-Applicable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => {
         const hasReceipt = receipts.some((item) => item.statementNumber === row.statementNumber)
         const canRecordPayment = row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial'
         return <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions">
@@ -320,14 +320,14 @@ export function ManualPaymentEntry() {
         {payable.length === 0 && <div style={{ gridColumn: '1 / -1' }}><p className="muted">No traders currently have an outstanding balance.</p></div>}
         {payable.length > 0 && (prefilled ? <>
           <Field label="Trader" value={selected.trader} readOnly full/>
-          <Field label="Commission Statement" value={selected.statementNumber} readOnly full/>
+          <Field label="Fees Statement" value={selected.statementNumber} readOnly full/>
         </> : <>
           <TraderSearch value={selectedTrader} options={traderNames} onSelect={chooseTrader}/>
           {errors.trader && <div style={{ gridColumn: '1 / -1' }}><small className="field-error">{errors.trader}</small></div>}
-          {selectedTrader && traderStatements.length === 1 && <Field label="Commission Statement" value={traderStatements[0].statementNumber} readOnly full/>}
+          {selectedTrader && traderStatements.length === 1 && <Field label="Fees Statement" value={traderStatements[0].statementNumber} readOnly full/>}
           {selectedTrader && traderStatements.length > 1 && <>
-            <div style={{ gridColumn: '1 / -1' }}><div className="alert warning"><span>This trader has multiple unpaid Commission Statements — an exceptional case. Select the correct statement below.</span></div></div>
-            <label className="field" style={{ gridColumn: '1 / -1' }}><span>Commission Statement *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{traderStatements.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.statementNumber}</option>)}</select></label>
+            <div style={{ gridColumn: '1 / -1' }}><div className="alert warning"><span>This trader has multiple unpaid Fees Statements — an exceptional case. Select the correct statement below.</span></div></div>
+            <label className="field" style={{ gridColumn: '1 / -1' }}><span>Fees Statement *</span><select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)}>{traderStatements.map((row) => <option key={row.statementNumber} value={row.statementNumber}>{row.statementNumber}</option>)}</select></label>
           </>}
         </>)}
         {selected && <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly full/>}
@@ -357,9 +357,9 @@ export function ReconciliationDashboard() {
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
   return <section>
-    <Head title="Reconciliation Dashboard" description="Financial comparison between commission generated and commission received."/>
+    <Head title="Reconciliation Dashboard" description="Financial comparison between fees generated and fees received."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Commission Generated</th><th>Commission Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
@@ -424,13 +424,13 @@ export function MonthlyClosingReport() {
   const outstandingCollection = rows.reduce((sum, row) => sum + row.outstanding, 0)
   const manualPayments = rows.length
   const pendingReconciliation = rows.filter((row) => reconciliationStatus(row) !== 'Matched').length
-  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - Monthly Closing Report\n${month}\nTotal Gross Sales: ${money(totalGross)}\nTotal Commission Generated: ${money(totalGenerated)}\nAPMC Market Fee Collection: ${money(marketFeeCollected)}\nGovernment Fee Collection: ${money(governmentFeeCollected)}\nTotal Collection: ${money(totalCollection)}\nOutstanding Collection: ${money(outstandingCollection)}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `Monthly-Closing-${month.replace(' ', '-')}.${format}`; link.click(); URL.revokeObjectURL(link.href) }
+  const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - Monthly Closing Report\n${month}\nTotal Gross Sales: ${money(totalGross)}\nTotal Fees Generated: ${money(totalGenerated)}\nAPMC Market Fee Collection: ${money(marketFeeCollected)}\nGovernment Fee Collection: ${money(governmentFeeCollected)}\nTotal Collection: ${money(totalCollection)}\nOutstanding Collection: ${money(outstandingCollection)}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `Monthly-Closing-${month.replace(' ', '-')}.${format}`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
     <Head title="Monthly Closing Report"><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> Export PDF</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Export Excel</button></Head>
     <div className="dashboard-filters"><label>Month<select value={month} onChange={(event) => setMonth(event.target.value)}>{months.map((option) => <option key={option}>{option}</option>)}</select></label></div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Total Gross Sales" value={money(totalGross)} note="All traders this month"/>
-      <Kpi label="Total Commission Generated" value={money(totalGenerated)} note="APMC + Government fee billed"/>
+      <Kpi label="Total Fees Generated" value={money(totalGenerated)} note="APMC + Government fee billed"/>
       <Kpi label="APMC Market Fee Collection" value={money(marketFeeCollected)} note="0.75% portion received"/>
       <Kpi label="Government Fee Collection" value={money(governmentFeeCollected)} note="0.50% portion received"/>
     </div>
@@ -448,7 +448,7 @@ export function MonthlyClosingReport() {
       {report === 'commodity' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Sales Value</th><th>Fee Generated</th></tr></thead><tbody>{commodityCollection.map((row) => <tr key={row.commodity}><td>{row.commodity}</td><td>{money(row.sales)}</td><td>{money(row.fee)}</td></tr>)}</tbody></table></div>}
       {report === 'outstanding' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Statement Number</th><th>Outstanding Amount</th><th>Status</th></tr></thead><tbody>{rows.filter((row) => row.outstanding > 0).map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.outstanding)}</td><td><Status>{row.paymentStatus}</Status></td></tr>)}</tbody></table></div>}
       {report === 'collection' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Statement Number</th><th>Amount Paid</th><th>Payment Date</th></tr></thead><tbody>{rows.filter((row) => row.amountPaid > 0).map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.amountPaid)}</td><td>{row.paymentDate}</td></tr>)}</tbody></table></div>}
-      {report === 'variance' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Commission Generated</th><th>Commission Received</th><th>Variance</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td></tr>)}</tbody></table></div>}
+      {report === 'variance' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Fees Generated</th><th>Fees Received</th><th>Variance</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td></tr>)}</tbody></table></div>}
     </article>
   </section>
 }

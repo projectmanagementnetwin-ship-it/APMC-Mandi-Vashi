@@ -12,7 +12,7 @@ export const superAdminOperationsNav = [
   { label: 'Trader Categories', path: '/super-admin/master/trader-categories', icon: Tags },
   { label: 'Payment Modes', path: '/super-admin/master/payment-modes', icon: CreditCard },
   { label: 'Trader Management', path: '/super-admin/traders', icon: Users },
-  { label: 'Fee & Commission Configuration', path: '/super-admin/fee-configuration', icon: Percent },
+  { label: 'Fees Configuration', path: '/super-admin/fee-configuration', icon: Percent },
   { label: 'User & Role Management', path: '/super-admin/users', icon: UserCog },
   { label: 'Workflow Configuration', path: '/super-admin/workflow-configuration', icon: Workflow },
   { label: 'Notification Logs', path: '/super-admin/notification-logs', icon: MessageSquare },
@@ -132,7 +132,7 @@ const loginHistorySeed = { 'U-9': [{ date: '06 Aug 2026', time: '08:30 AM', ip: 
 
 const workflowRules = [
   { id: 'WF-1', title: 'Trader Approval Workflow', description: 'New trader records created by Super Admin must be reviewed and approved by APMC Management before login activation.', status: 'Enabled', lastUpdated: '05 Aug 2026', updatedBy: 'Rohan Kulkarni' },
-  { id: 'WF-2', title: 'Payment Reminder Rules', description: 'Send outstanding commission payment reminders to traders every 3 days after the due date until settled.', status: 'Enabled', lastUpdated: '20 Jul 2026', updatedBy: 'Rohan Kulkarni' },
+  { id: 'WF-2', title: 'Payment Reminder Rules', description: 'Send outstanding fees payment reminders to traders every 3 days after the due date until settled.', status: 'Enabled', lastUpdated: '20 Jul 2026', updatedBy: 'Rohan Kulkarni' },
   { id: 'WF-3', title: 'Inspection Assignment Rules', description: 'New field inspection cases are round-robin assigned across active inspectors within the same market.', status: 'Enabled', lastUpdated: '15 Jul 2026', updatedBy: 'Rohan Kulkarni' },
   { id: 'WF-4', title: 'Escalation Rules', description: 'Inspection cases pending review for more than 5 days automatically escalate to APMC Management for attention.', status: 'Enabled', lastUpdated: '10 Jul 2026', updatedBy: 'Rohan Kulkarni' },
 ]
@@ -144,7 +144,7 @@ const notificationLogs = [
   { id: 'NL-7998', timestamp: '05 Aug 2026, 04:10 PM', type: 'Push Notification', recipient: 'Rohan Kulkarni', trigger: 'Trader Approved by Management', channel: 'Push Service', status: 'Delivered', body: 'Ratnagiri Dry Fruits Co. has been approved by Management. Activate login to complete onboarding.' },
   { id: 'NL-7997', timestamp: '05 Aug 2026, 06:05 PM', type: 'Email', recipient: 'Rohan Kulkarni', trigger: 'API Latency Alert', channel: 'Email Service', status: 'Failed', body: 'Government APIs integration latency exceeded 1 second — retry scheduled.' },
   { id: 'NL-7996', timestamp: '04 Aug 2026, 03:30 PM', type: 'Email', recipient: 'Anjali Rane', trigger: 'Trader Created', channel: 'Email Service', status: 'Delivered', body: 'Konkan Spice Junction has been submitted for your review under Trader Approval.' },
-  { id: 'NL-7995', timestamp: '02 Aug 2026, 06:00 PM', type: 'SMS', recipient: 'Vardhman Spices', trigger: 'Payment Reminder', channel: 'SMS Gateway', status: 'Delivered', body: 'Dear Vardhman Spices, your commission statement CS-2026-9002 is due in 3 days.' },
+  { id: 'NL-7995', timestamp: '02 Aug 2026, 06:00 PM', type: 'SMS', recipient: 'Vardhman Spices', trigger: 'Payment Reminder', channel: 'SMS Gateway', status: 'Delivered', body: 'Dear Vardhman Spices, your fee statement CS-2026-9002 is due in 3 days.' },
   { id: 'NL-7994', timestamp: '02 Aug 2026, 10:00 AM', type: 'Email', recipient: 'Rohan Kulkarni', trigger: 'Session Timeout Updated', channel: 'Email Service', status: 'Delivered', body: 'System settings updated: session timeout changed from 30 min to 20 min.' },
 ]
 const notificationTypes = [...new Set(notificationLogs.map((row) => row.type))]
@@ -250,8 +250,8 @@ const translationEntries = [
   { key: 'accounts.outstandingAmount', module: 'Accounts Officer', en: 'Outstanding Amount', hi: 'बकाया राशि', mr: 'थकबाकी रक्कम' },
   { key: 'accounts.marketFee', module: 'Accounts Officer', en: 'Market Fee', hi: 'बाजार शुल्क', mr: 'बाजार शुल्क' },
   { key: 'accounts.governmentFee', module: 'Accounts Officer', en: 'Government Fee', hi: 'सरकारी शुल्क', mr: 'शासकीय शुल्क' },
-  { key: 'accounts.statementNumber', module: 'Accounts Officer', en: 'Commission Statement Number', hi: 'कमीशन विवरण क्रमांक', mr: 'कमिशन विवरण क्रमांक' },
-  { key: 'accounts.commission', module: 'Accounts Officer', en: 'Commission', hi: 'कमीशन', mr: 'कमिशन' },
+  { key: 'accounts.statementNumber', module: 'Accounts Officer', en: 'Fee Statement Number', hi: 'शुल्क विवरण क्रमांक', mr: 'शुल्क विवरण क्रमांक' },
+  { key: 'accounts.fees', module: 'Accounts Officer', en: 'Fees', hi: 'शुल्क', mr: 'शुल्क' },
   { key: 'accounts.receipt', module: 'Accounts Officer', en: 'Receipt', hi: 'रसीद', mr: 'पावती' },
   // Management
   { key: 'management.traderApproval', module: 'Management', en: 'Trader Approval', hi: 'व्यापारी स्वीकृति', mr: 'व्यापारी मंजुरी' },
@@ -603,7 +603,7 @@ export function TraderManagementAdmin() {
 }
 
 /* ---------------------------------------------------------------------- */
-/* 4. Fee & Commission Configuration                                      */
+/* 4. Fees Configuration                                                  */
 /* ---------------------------------------------------------------------- */
 
 export function FeeConfiguration() {
@@ -623,7 +623,7 @@ export function FeeConfiguration() {
   }
   const active = versions.find((row) => row.status === 'Active')
   return <section>
-    <Head title="Fee & Commission Configuration" description="Statutory market fee, government fee and entry pass fee, versioned by effective date."><button className="button primary" onClick={() => setCreating(true)}><Percent size={16}/> New Fee Version</button></Head>
+    <Head title="Fees Configuration" description="Statutory market fee, government fee and entry pass fee, versioned by effective date."><button className="button primary" onClick={() => setCreating(true)}><Percent size={16}/> New Fee Version</button></Head>
     {message && <Toast message={message} onClose={() => setMessage('')}/>}
     {active && <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Active Market Fee" value={`${active.marketFee}%`} note={`Since ${active.effectiveFrom}`}/>
