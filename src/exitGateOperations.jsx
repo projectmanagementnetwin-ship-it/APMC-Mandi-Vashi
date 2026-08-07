@@ -29,7 +29,8 @@ function notify() { listeners.forEach((fn) => fn()) }
 function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
 function getRows() { return rows }
 function addRow(row) { rows = [row, ...rows]; notify() }
-function useExitRows() { return useSyncExternalStore(subscribe, getRows) }
+export function useExitRows() { return useSyncExternalStore(subscribe, getRows) }
+export { getRows as getExitRows }
 function nextRegNo() { return `ER-2026-${seq++}` }
 function shiftOf(time) { const [hourPart] = time.split(':'); const hour = Number(hourPart); const hour24 = time.includes('PM') && hour !== 12 ? hour + 12 : hour; return hour24 < 14 ? 'Morning' : 'Evening' }
 

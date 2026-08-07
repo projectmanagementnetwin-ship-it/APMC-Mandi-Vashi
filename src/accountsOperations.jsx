@@ -1,6 +1,7 @@
 ﻿import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
+import { useGoodsMovementSummary } from './goodsMovement'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -355,6 +356,7 @@ export function ManualPaymentEntry() {
 export function ReconciliationDashboard() {
   const ledger = useLedger()
   const payments = usePayments()
+  const goodsMovement = useGoodsMovementSummary()
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
   const [marketFilter, setMarketFilter] = useState('All Markets')
@@ -384,6 +386,10 @@ export function ReconciliationDashboard() {
     <article className="panel">
       <PanelTitle title="Local Purchase Reconciliation" note="Local purchase deductions declared by traders before fee calculation, verified against the gross sales value"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Local Purchase Declared</th><th>Net Sales (Fee-Applicable)</th><th>% of Gross</th><th>Status</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{row.grossSales ? `${((row.localPurchase / row.grossSales) * 100).toFixed(1)}%` : '0.0%'}</td><td><Status>{row.localPurchase > 0 ? 'Verified' : 'Not Applicable'}</Status></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
