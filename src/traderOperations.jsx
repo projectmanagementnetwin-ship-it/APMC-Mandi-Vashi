@@ -4,6 +4,7 @@ import { Bell, CheckCircle2, ClipboardList, Download, FileText, History, LayoutD
 import { getActiveRate, todayDateKey } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
 import { addInvoice, nextInvoiceNo, useInvoices } from './traderInvoices'
+import { useEntryFees } from './entryFees'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -162,6 +163,8 @@ export function TraderDashboard() {
   const monthlySales = filtered.filter((row) => row.status === 'Generated' && row.monthKey === selectedMonthLabel).reduce((sum, row) => sum + row.totalAmount, 0)
   const months = monthsFromInvoices(invoices)
   const totalFeesDue = months.reduce((sum, month) => sum + computeStatement(month, invoices, statements).outstanding, 0)
+  const entryFees = useEntryFees()
+  const traderEntryFees = entryFees.filter((row) => row.trader === currentTrader.name)
   return <section>
     <Head title="Trader Dashboard"><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create New Bill</ButtonLink></Head>
     <div className="dashboard-filters">
@@ -183,6 +186,10 @@ export function TraderDashboard() {
         <ButtonLink to="/trader/payments"><QrCode size={17}/> Pay Fees</ButtonLink>
       </div></article>
     </div>
+    <article className="panel">
+      <PanelTitle title="Goods Entry Fee Charges" note="Rs 150 gate entry fee collected against vehicles bringing goods for this trader"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt No.</th><th>Vehicle</th><th>Amount</th><th>Method</th><th>Date</th><th>Time</th></tr></thead><tbody>{traderEntryFees.slice(0, 6).map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.vehicle}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.date}</td><td>{row.time}</td></tr>)}{!traderEntryFees.length && <tr><td colSpan="6" className="muted">No entry fee receipts recorded yet.</td></tr>}</tbody></table></div>
+    </article>
   </section>
 }
 

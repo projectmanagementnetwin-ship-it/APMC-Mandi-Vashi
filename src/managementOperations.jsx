@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Bell, CheckCircle2, ClipboardCheck, Download, Eye, Landmark, LayoutDashboard, Megaphone, Search, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApprovals'
+import { useEntryFees } from './entryFees'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -394,6 +395,8 @@ function WarningCard({ trader, reason, pendingDays, riskLevel }) {
 /* ---------------------------------------------------------------------- */
 
 export function ManagementDashboard() {
+  const entryFees = useEntryFees()
+  const entryFeeTotal = entryFees.reduce((sum, row) => sum + row.amount, 0)
   const [filters, setFilters] = useState({ date: todaySnapshot.dateKey, month: 'All Months', fy: 'FY 2026-27', duration: 'Last 6 Months' })
   const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
@@ -419,6 +422,10 @@ export function ManagementDashboard() {
       <Kpi label="Today's Gate Entries" value={String(todaySnapshot.entryVehicles).padStart(2, '0')} note="Vehicles entered today"/>
       <Kpi label="Today's Gate Exits" value={String(todaySnapshot.exitVehicles).padStart(2, '0')} note="Vehicles exited today"/>
       <Kpi label="Pending Inspection Cases" value={String(inspectionTotals.pending).padStart(2, '0')} note="Awaiting inspector review"/>
+    </div>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', marginTop: '.75rem' }}>
+      <Kpi label="Goods Entry Fee Collection" value={money(entryFeeTotal)} note={`${entryFees.length} receipts tracked · ₹150 each`} tone="gold"/>
+      <Kpi label="Entry Fee Payment Mix" value={`${entryFees.filter((row) => row.method === 'Cash').length} Cash / ${entryFees.filter((row) => row.method === 'QR').length} QR`} note="Cash vs QR collections"/>
     </div>
 
     <article className="panel" style={{ marginTop: '1rem' }}>
