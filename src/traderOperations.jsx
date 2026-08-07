@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, CheckCircle2, ClipboardList, Download, FileText, History, LayoutDashboard, Percent, Plus, Printer, QrCode, Search, X } from 'lucide-react'
 import { getActiveRate, todayDateKey } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
+import { addInvoice, nextInvoiceNo, useInvoices } from './traderInvoices'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -23,23 +24,6 @@ const invoiceStatuses = ['Draft', 'Generated', 'Cancelled']
 const activityTypes = ['Invoice Created', 'Invoice Edited', 'Invoice Cancelled', 'Commission Generated', 'Payment Completed', 'Payment Failed', 'Receipt Downloaded']
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
 
-let invoiceSeq = 4102
-let invoiceRows = [
-  { id: 'INV-2026-4101', date: '05 Aug 2026', time: '10:12 AM', monthKey: 'August 2026', commodity: 'Cashew W320', quantity: 620, unit: 'Kg', rate: 820, totalAmount: 508400, buyerName: 'Anand Wholesale Traders', buyerMobile: '98765 22110', remarks: '', status: 'Generated' },
-  { id: 'INV-2026-4100', date: '05 Aug 2026', time: '09:40 AM', monthKey: 'August 2026', commodity: 'Black Pepper', quantity: 340, unit: 'Kg', rate: 610, totalAmount: 207400, buyerName: 'Konkan Traders Pune', buyerMobile: '98221 44567', remarks: '', status: 'Generated' },
-  { id: 'INV-2026-4099', date: '04 Aug 2026', time: '04:55 PM', monthKey: 'August 2026', commodity: 'Almonds Mamra', quantity: 210, unit: 'Bags', rate: 4100, totalAmount: 861000, buyerName: 'Rajesh Dry Fruit Traders', buyerMobile: '', remarks: 'Bulk order for festival season.', status: 'Generated' },
-  { id: 'INV-2026-4098', date: '20 Jul 2026', time: '11:20 AM', monthKey: 'July 2026', commodity: 'Turmeric Fingers', quantity: 480, unit: 'Kg', rate: 610, totalAmount: 292800, buyerName: 'Global Spice Traders', buyerMobile: '90210 33218', remarks: '', status: 'Generated' },
-  { id: 'INV-2026-4097', date: '18 Jul 2026', time: '03:10 PM', monthKey: 'July 2026', commodity: 'Raisins Green', quantity: 600, unit: 'Kg', rate: 260, totalAmount: 156000, buyerName: 'Konkan Traders Pune', buyerMobile: '', remarks: '', status: 'Generated' },
-  { id: 'INV-2026-4096', date: '15 Jul 2026', time: '01:05 PM', monthKey: 'July 2026', commodity: 'Dry Ginger', quantity: 90, unit: 'Kg', rate: 210, totalAmount: 18900, buyerName: 'Pune Spice House', buyerMobile: '', remarks: 'Buyer cancelled the order.', status: 'Cancelled' },
-  { id: 'INV-2026-4095', date: '14 Jul 2026', time: '09:15 AM', monthKey: 'July 2026', commodity: 'Cardamom', quantity: 40, unit: 'Kg', rate: 1800, totalAmount: 72000, buyerName: '', buyerMobile: '', remarks: 'Awaiting buyer confirmation.', status: 'Draft' },
-]
-const invoiceListeners = new Set()
-function invNotify() { invoiceListeners.forEach((fn) => fn()) }
-function invSubscribe(fn) { invoiceListeners.add(fn); return () => invoiceListeners.delete(fn) }
-function getInvoices() { return invoiceRows }
-function addInvoice(row) { invoiceRows = [row, ...invoiceRows]; invNotify() }
-function useInvoices() { return useSyncExternalStore(invSubscribe, getInvoices) }
-function nextInvoiceNo() { return `INV-2026-${invoiceSeq++}` }
 function monthsFromInvoices(list) { return [...new Set(list.map((row) => row.monthKey))].sort((a, b) => new Date(`1 ${b}`) - new Date(`1 ${a}`)) }
 function financialYearOf(monthKey) { const date = new Date(`1 ${monthKey}`); const year = date.getFullYear(); const startYear = date.getMonth() >= 3 ? year : year - 1; return `FY ${startYear}-${String(startYear + 1).slice(-2)}` }
 
