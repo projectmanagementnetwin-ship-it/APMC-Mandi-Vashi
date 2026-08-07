@@ -6,7 +6,7 @@ import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
 import { useLocalPurchases } from './localPurchases'
-import { useReconciliationChain } from './reconciliationChain'
+import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -149,17 +149,18 @@ function recordManualPayment({ statementNumber, trader, amount, mode, bankName, 
 
 const ButtonLink = ({ to, children, primary = false }) => <Link className={`button ${primary ? 'primary' : 'secondary'}`} to={to}>{children}</Link>
 function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
-function PanelTitle({ title, note, link }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View all</ButtonLink>}</div> }
-function Kpi({ label, value, note, tone = 'teal' }) { return <article className={`ops-kpi ${tone}`}><span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
-function Field({ label, value, type = 'text', onChange, error, placeholder, full = false, readOnly = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><input type={type} value={value} placeholder={placeholder} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
-function Select({ label, value, options, onChange, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
-function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
+function PanelTitle({ title, note, link }) { const { language } = useApp(); return <div className="panel-title"><div><h2>{translateLabel(title, language)}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View all</ButtonLink>}</div> }
+function Kpi({ label, value, note, tone = 'teal' }) { const { language } = useApp(); return <article className={`ops-kpi ${tone}`}><span>{translateLabel(label, language)}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Field({ label, value, type = 'text', onChange, error, placeholder, full = false, readOnly = false }) { const { language } = useApp(); return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{translateLabel(label, language)}</span><input type={type} value={value} placeholder={placeholder} readOnly={readOnly} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
+function Select({ label, value, options, onChange, full = false }) { const { language } = useApp(); return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{translateLabel(label, language)}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
+function PassItem({ label, value }) { const { language } = useApp(); return <div><span>{translateLabel(label, language)}</span><strong>{value}</strong></div> }
 function Status({ children }) {
+  const { language } = useApp()
   const tone = ['Paid', 'Matched', 'Auto-Reconciled', 'Generated', 'Read', 'Active'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Short Payment'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Pending', 'Recorded', 'Unread', 'Info'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
     : { background: '#fff3d8', color: '#b45309' }
-  return <span className="status" style={tone}>{children}</span>
+  return <span className="status" style={tone}>{translateLabel(children, language)}</span>
 }
 
 function ledgerFor(statementNumber) { return ledgerRows.find((row) => row.statementNumber === statementNumber) }
@@ -388,6 +389,8 @@ export function ReconciliationDashboard() {
   const goodsMovement = useGoodsMovementSummary()
   const localPurchases = useLocalPurchases()
   const chain = useReconciliationChain(ledger)
+  const commodityChain = useCommodityReconciliationChain()
+  const [commodityFilter, setCommodityFilter] = useState('')
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
   const [marketFilter, setMarketFilter] = useState('All Markets')
@@ -430,6 +433,16 @@ export function ReconciliationDashboard() {
       <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
       {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
+    </article>
+    <article className="panel">
+      <PanelTitle title="Reconciliation by Commodity" note="The same 5-point chain broken down by commodity across the whole market, so a gap can be traced to what was actually traded"/>
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search commodity" value={commodityFilter} onChange={(event) => setCommodityFilter(event.target.value)}/></label>
+        <label className="filter-actions"><button className="button secondary" onClick={() => setCommodityFilter('')}>Clear Filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Entry of Goods</th><th>Exit of Goods</th><th>Invoices</th><th>Total Sale</th><th>Fees Calculated (1.25%)</th><th>Status</th></tr></thead><tbody>{commodityChain.filter((row) => row.commodity.toLowerCase().includes(commodityFilter.toLowerCase())).map((row) => <tr key={row.commodity} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.commodity}</td><td>{row.entryCount} lines · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{row.saleCount}</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {!commodityChain.length && <p className="muted">No commodity movement or sales recorded yet.</p>}
+      {commodityChain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{commodityChain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.commodity}><AlertTriangle size={18}/><span><strong>{row.commodity}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
     </article>
     {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
     {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}

@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
-import { useGoodsMovementSummary } from './goodsMovement'
+import { useGoodsMovementSummary, useCommodityMovementSummary } from './goodsMovement'
 import { useLocalPurchases } from './localPurchases'
+import { useInvoices } from './traderInvoices'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
+const COMBINED_FEE_RATE = 0.0125 // APMC Market Fee 0.75% + Government Fee 0.50%
 
 export function validateLocalPurchaseSeller(sellerName, goodsMovementRows) {
   const movement = goodsMovementRows.find((row) => row.trader === sellerName)
@@ -49,4 +51,40 @@ export function useReconciliationChain(ledgerRows) {
       }
     })
   }, [goodsMovement, ledgerRows, localPurchases])
+}
+
+// Same 5-point chain, broken down by commodity instead of by trader.
+export function useCommodityReconciliationChain() {
+  const commodityMovement = useCommodityMovementSummary()
+  const invoices = useInvoices()
+  return useMemo(() => {
+    const commodities = [...new Set([...commodityMovement.map((row) => row.commodity), ...invoices.filter((row) => row.status === 'Generated').map((row) => row.commodity)])].filter(Boolean).sort()
+    return commodities.map((commodity) => {
+      const movement = commodityMovement.find((row) => row.commodity === commodity)
+      const commoditySales = invoices.filter((row) => row.status === 'Generated' && row.commodity === commodity)
+      const totalSale = commoditySales.reduce((sum, row) => sum + row.totalAmount, 0)
+      const totalFees = totalSale * COMBINED_FEE_RATE
+
+      const gaps = []
+      if (!movement) gaps.push('No goods entry or exit activity recorded for this commodity')
+      else {
+        if (movement.entryCount > 0 && movement.exitCount === 0) gaps.push('Commodity entered the market but has not been sold/exited yet')
+        if (movement.exitCount > 0 && movement.entryCount === 0) gaps.push('Commodity exited without a matching entry record')
+      }
+      if ((movement?.exitCount || 0) > 0 && !commoditySales.length) gaps.push('Commodity sold at Exit Gate but no matching trader invoice found')
+      if (commoditySales.length && !movement) gaps.push('Invoice generated for this commodity but no goods movement recorded')
+
+      return {
+        commodity,
+        entryCount: movement?.entryCount || 0,
+        entryWeight: movement?.entryWeight || 0,
+        exitCount: movement?.exitCount || 0,
+        exitQuantity: movement?.exitQuantity || 0,
+        saleCount: commoditySales.length,
+        totalSale, totalFees,
+        gaps,
+        status: gaps.length ? 'Gap Identified' : 'Fully Reconciled',
+      }
+    })
+  }, [commodityMovement, invoices])
 }

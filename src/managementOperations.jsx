@@ -8,7 +8,7 @@ import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
 import { useLedger } from './accountsOperations'
-import { useReconciliationChain } from './reconciliationChain'
+import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -229,19 +229,20 @@ const notificationCategories = ['Finance', 'Inspection', 'Operations', 'Reports'
 /* ---------------------------------------------------------------------- */
 
 function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
-function PanelTitle({ title, note }) { return <div className="panel-title"><div><h2>{title}</h2><p>{note}</p></div></div> }
+function PanelTitle({ title, note }) { const { language } = useApp(); return <div className="panel-title"><div><h2>{translateLabel(title, language)}</h2><p>{note}</p></div></div> }
 function Insight({ children, tone = 'positive' }) { const color = tone === 'positive' ? '#1f7a52' : tone === 'warning' ? '#b45309' : '#29647a'; const Icon = tone === 'warning' ? AlertTriangle : TrendingUp; return <p style={{ margin: '.15rem 0 .9rem', fontSize: '.78rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.4rem' }}><Icon size={14}/> {children}</p> }
-function Kpi({ label, value, note, tone = 'teal', badge }) { return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#b45309' }}>{badge}</span>}<span>{label}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
+function Kpi({ label, value, note, tone = 'teal', badge }) { const { language } = useApp(); return <article className={`ops-kpi ${tone}`} style={{ position: 'relative' }}>{badge && <span className="status" style={{ position: 'absolute', top: '.7rem', right: '.7rem', background: '#fff3d8', color: '#b45309' }}>{badge}</span>}<span>{translateLabel(label, language)}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
 function Toast({ message, onClose }) {
   useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer) }, [message])
   return <div className="success-banner"><CheckCircle2 size={19}/><span style={{ flex: 1 }}>{message}</span><button onClick={onClose} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0 }}><X size={16}/></button></div>
 }
 function Status({ children }) {
+  const { language } = useApp()
   const tone = ['Paid', 'Matched', 'Generated', 'Published', 'Completed', 'Submitted', 'Read', 'Low', 'Excellent', 'Active', 'Approved by Management'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Escalated', 'Short Payment', 'High', 'Rejected'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
     : ['Pending', 'Draft', 'Unread', 'Info', 'Pending Approval'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
     : { background: '#fff3d8', color: '#b45309' }
-  return <span className="status" style={tone}>{children}</span>
+  return <span className="status" style={tone}>{translateLabel(children, language)}</span>
 }
 function SectionHeading({ children }) { return <h2 style={{ fontSize: '1rem', color: '#28484e', margin: '1.4rem 0 .6rem', paddingLeft: '.1rem', borderLeft: '4px solid #15716e' }}><span style={{ marginLeft: '.5rem' }}>{children}</span></h2> }
 function ChartStyles() { return <style>{'.mgmt-chart-bar{transition:opacity .15s ease,filter .15s ease}.mgmt-chart-bar:hover{opacity:.82}.mgmt-hover-col{transition:fill .15s ease}.mgmt-hover-col:hover{fill:#0f6d7812}.mgmt-tooltip{position:absolute;z-index:30;pointer-events:none;background:var(--surface,#fff);border:1px solid #e0ebe8;border-radius:10px;box-shadow:0 12px 30px rgba(15,45,53,.2);padding:.65rem .8rem;min-width:170px;font-size:.74rem;color:#294b52;animation:mgmtTipIn .12s ease-out}@keyframes mgmtTipIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}.mgmt-tooltip-title{font-weight:700;color:#15716e;margin-bottom:.35rem;font-size:.78rem}.mgmt-tooltip-row{display:flex;justify-content:space-between;gap:1rem;padding:.1rem 0}.mgmt-tooltip hr{border:0;border-top:1px solid #e6edeb;margin:.35rem 0}.mgmt-table-zebra tbody tr:nth-child(even){background:#f7fafa}'}</style> }
@@ -726,6 +727,7 @@ export function FinancialMonitoring() {
   const followUps = useFollowUps()
   const ledger = useLedger()
   const chain = useReconciliationChain(ledger)
+  const commodityChain = useCommodityReconciliationChain()
   const [showPendingFees, setShowPendingFees] = useState(false)
   const [followUpToast, setFollowUpToast] = useState('')
   const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
@@ -797,6 +799,12 @@ export function FinancialMonitoring() {
       <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => filters.trader === 'All Traders' || row.trader === filters.trader).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
       {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
+    </article>
+    <article className="panel">
+      <PanelTitle title="Reconciliation by Commodity" note="The same 5-point chain broken down by commodity across the whole market, so a gap can be traced to what was actually traded"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Entry of Goods</th><th>Exit of Goods</th><th>Invoices</th><th>Total Sale</th><th>Fees Calculated (1.25%)</th><th>Status</th></tr></thead><tbody>{commodityChain.filter((row) => filters.commodity === 'All Commodities' || !filters.commodity || row.commodity === filters.commodity).map((row) => <tr key={row.commodity} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.commodity}</td><td>{row.entryCount} lines · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{row.saleCount}</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {!commodityChain.length && <p className="muted">No commodity movement or sales recorded yet.</p>}
+      {commodityChain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{commodityChain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.commodity}><AlertTriangle size={18}/><span><strong>{row.commodity}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
     </article>
     {profile && <TraderProfileModal name={profile} close={() => setProfile(null)}/>}
   </section>
