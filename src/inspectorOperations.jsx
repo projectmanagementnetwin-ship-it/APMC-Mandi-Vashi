@@ -5,6 +5,7 @@ import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate,
 import { useActiveCommodityNames } from './masterCommodities'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { resolveFollowUp, useFollowUps } from './followUps'
+import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 
 export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
@@ -133,6 +134,7 @@ export function InspectorDashboard() {
   return <section>
     <Head title="Inspector Dashboard"><ButtonLink primary to="/inspector/field-visit"><Plus size={16}/> Start Field Visit</ButtonLink></Head>
     <div className="dashboard-filters">
+      <label>Market<select value={filters.market || 'All Markets'} onChange={(event) => update('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
       <label>Date<input type="date" value={filters.date} onChange={(event) => update('date', event.target.value)}/></label>
       <label>Commodity<select value={filters.commodity} onChange={(event) => update('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
       <label>Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option>All Statuses</option><option>Draft</option><option>Submitted</option></select></label>
@@ -335,11 +337,12 @@ export function InspectionHistory() {
   const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const submitted = useMemo(() => visits.filter((row) => row.status === 'Submitted'), [visits])
-  const [filters, setFilters] = useState({ date: '', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
+  const [filters, setFilters] = useState({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
   const [viewing, setViewing] = useState(null)
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const changeCustom = (key, value) => setFilters((current) => ({ ...current, customRange: { ...current.customRange, [key]: value } }))
   const filtered = useMemo(() => submitted.filter((row) =>
-    (!filters.date || row.date === filters.date) &&
+    matchesDateRange(row.date, filters.daterange, filters.customRange) &&
     row.traderName.toLowerCase().includes(filters.trader.toLowerCase()) &&
     (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) &&
     row.inspector.toLowerCase().includes(filters.inspector.toLowerCase()) &&
@@ -347,18 +350,19 @@ export function InspectionHistory() {
     `${row.id} ${row.traderName} ${row.notes}`.toLowerCase().includes(filters.search.toLowerCase())
   ), [submitted, filters])
   const download = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nTrader: ${row.traderName}\nCommodity: ${row.commodity}\nNotes: ${row.notes}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
-  const clear = () => setFilters({ date: '', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
+  const clear = () => setFilters({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
   return <section>
     <Head title="Inspection History"><ButtonLink primary to="/inspector/field-visit"><Plus size={16}/> Start Field Visit</ButtonLink></Head>
     <article className="panel">
       <div className="filters extended-filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search visit, trader or notes" value={filters.search} onChange={(event) => change('search', event.target.value)}/></label>
-        <label>Date<input type="date" onChange={(event) => change('date', event.target.value ? new Date(event.target.value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '')}/></label>
+        <label>Market<select value={filters.market} onChange={(event) => change('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
         <label>Trader<input value={filters.trader} onChange={(event) => change('trader', event.target.value)} placeholder="Trader name"/></label>
         <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
         <label>Inspector<input value={filters.inspector} onChange={(event) => change('inspector', event.target.value)} placeholder="Inspector name"/></label>
         <label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>All Statuses</option><option>Submitted</option></select></label>
-        <button className="button secondary" onClick={clear}>Clear filters</button>
+        <DateRangeField value={filters.daterange} onChange={(value) => change('daterange', value)} custom={filters.customRange} onCustomChange={changeCustom}/>
+        <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit Number</th><th>Trader</th><th>Commodity</th><th>Visit Date</th><th>Inspection Status</th><th>Outcome</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.traderName}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td><td>{row.remarks ? 'Flagged for review' : 'Recorded'}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button><button title="Download" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {submitted.length} inspection records</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
@@ -383,18 +387,19 @@ export function InspectionHistory() {
 export function CommodityRateHistory() {
   const commodityTypes = useActiveCommodityNames()
   const rates = useCommodityRates()
-  const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities' })
+  const [filters, setFilters] = useState({ date: '', market: 'All Markets', commodity: 'All Commodities' })
   const [viewing, setViewing] = useState(null)
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = useMemo(() => rates.filter((row) => (!filters.date || row.dateKey === filters.date) && (filters.commodity === 'All Commodities' || row.commodity === filters.commodity)), [rates, filters])
-  const clear = () => setFilters({ date: '', commodity: 'All Commodities' })
+  const clear = () => setFilters({ date: '', market: 'All Markets', commodity: 'All Commodities' })
   return <section>
     <Head title="Commodity Rate History"><ButtonLink primary to="/inspector/daily-rates"><Plus size={16}/> Add Commodity Rate</ButtonLink></Head>
     <article className="panel">
       <div className="filters">
+        <label>Market<select value={filters.market} onChange={(event) => change('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
         <label>Date<input type="date" value={filters.date} onChange={(event) => change('date', event.target.value)}/></label>
         <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
-        <button className="button secondary" onClick={clear}>Clear filters</button>
+        <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Date</th><th>Minimum Rate</th><th>Maximum Rate</th><th>Average Rate</th><th>Entered By</th><th>Last Updated</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.commodity}</td><td>{formatDisplayDate(row.dateKey)}</td><td>{money(row.minRate)}</td><td>{money(row.maxRate)}</td><td>{money((row.minRate + row.maxRate) / 2)}</td><td>{row.enteredBy}</td><td>{row.updatedAt}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {rates.length} rate entries</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>

@@ -4,6 +4,7 @@ import { pushApprovalEvent, setTraderStatus, useTraders } from './traderApproval
 import { useEntryFees } from './entryFees'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { requestFollowUp, useFollowUps } from './followUps'
+import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -271,7 +272,8 @@ const monthNames = monthlyTrend.map((row) => row.month)
 
 function FilterBar({ fields, values, onChange, onClear }) {
   return <div className="dashboard-filters">
-    {fields.includes('date') && <label>Date<input type="date" value={values.date || ''} onChange={(event) => onChange('date', event.target.value)}/></label>}
+    {fields.includes('market') && <label>Market<select value={values.market || 'All Markets'} onChange={(event) => onChange('market', event.target.value)}>{marketOptions.map((m) => <option key={m}>{m}</option>)}</select></label>}
+    {fields.includes('daterange') && <DateRangeField value={values.daterange || 'All Time'} onChange={(value) => onChange('daterange', value)} custom={values.customRange} onCustomChange={(key, value) => onChange('customRange', { ...values.customRange, [key]: value })}/>}
     {fields.includes('month') && <label>Month<select value={values.month || 'All Months'} onChange={(event) => onChange('month', event.target.value)}><option>All Months</option>{monthNames.map((m) => <option key={m}>{m}</option>)}</select></label>}
     {fields.includes('fy') && <label>Financial Year<select value={values.fy || 'FY 2026-27'} onChange={(event) => onChange('fy', event.target.value)}><option>FY 2026-27</option><option>FY 2025-26</option></select></label>}
     {fields.includes('commodity') && <label>Commodity<select value={values.commodity || 'All Commodities'} onChange={(event) => onChange('commodity', event.target.value)}><option>All Commodities</option>{commodityNames.map((c) => <option key={c}>{c}</option>)}</select></label>}
@@ -279,7 +281,7 @@ function FilterBar({ fields, values, onChange, onClear }) {
     {fields.includes('inspector') && <label>Inspector<select value={values.inspector || 'All Inspectors'} onChange={(event) => onChange('inspector', event.target.value)}><option>All Inspectors</option>{inspectorNames.map((i) => <option key={i}>{i}</option>)}</select></label>}
     {fields.includes('gate') && <label>Gate<select value={values.gate || 'All Gates'} onChange={(event) => onChange('gate', event.target.value)}><option>All Gates</option>{gateNames.map((g) => <option key={g}>{g}</option>)}</select></label>}
     {fields.includes('status') && <label>Status<select value={values.status || 'All Statuses'} onChange={(event) => onChange('status', event.target.value)}><option>All Statuses</option><option>Pending</option><option>Partial</option><option>Paid</option></select></label>}
-    <button className="button secondary" onClick={onClear}>Clear Filters</button>
+    <label className="filter-actions"><button className="button secondary" onClick={onClear}>Clear Filters</button></label>
   </div>
 }
 
@@ -416,10 +418,10 @@ function WarningCard({ trader, reason, pendingDays, riskLevel }) {
 export function ManagementDashboard() {
   const entryFees = useEntryFees()
   const entryFeeTotal = entryFees.reduce((sum, row) => sum + row.amount, 0)
-  const [filters, setFilters] = useState({ date: todaySnapshot.dateKey, month: 'All Months', fy: 'FY 2026-27', duration: 'Last 6 Months' })
+  const [filters, setFilters] = useState({ daterange: 'Today', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', duration: 'Last 6 Months' })
   const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const clear = () => setFilters({ date: todaySnapshot.dateKey, month: 'All Months', fy: 'FY 2026-27', duration: 'Last 6 Months' })
+  const clear = () => setFilters({ daterange: 'Today', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', duration: 'Last 6 Months' })
   const trend = sliceTrend(monthlyTrend, filters.duration)
   const revenueSeries = [
     { name: 'Revenue', color: palette.revenue, points: trend.map((row) => ({ label: row.month.split(' ')[0], value: row.revenue })) },
@@ -429,7 +431,7 @@ export function ManagementDashboard() {
   return <section>
     <ChartStyles/>
     <Head title="Management Dashboard" description={`Executive overview · ${filters.fy}`}/>
-    <FilterBar fields={['date', 'month', 'fy']} values={filters} onChange={update} onClear={clear}/>
+    <FilterBar fields={['market', 'daterange', 'month', 'fy']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Today's Transactions" value={String(todaySnapshot.transactions).padStart(2, '0')} note="Invoices generated today"/>
       <Kpi label="Today's Revenue" value={money(todaySnapshot.revenue)} note="Generated invoices today"/>
@@ -578,9 +580,9 @@ export function TraderApproval() {
 /* ---------------------------------------------------------------------- */
 
 export function MarketOperations() {
-  const [filters, setFilters] = useState({ date: todaySnapshot.dateKey, gate: 'All Gates', duration: 'Last 6 Months' })
+  const [filters, setFilters] = useState({ daterange: 'Today', market: 'All Markets', gate: 'All Gates', duration: 'Last 6 Months' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const clear = () => setFilters({ date: todaySnapshot.dateKey, gate: 'All Gates', duration: 'Last 6 Months' })
+  const clear = () => setFilters({ daterange: 'Today', market: 'All Markets', gate: 'All Gates', duration: 'Last 6 Months' })
   const entryTrendSliced = sliceTrend(entryTrend, filters.duration)
   const exitTrendSliced = sliceTrend(exitTrend, filters.duration)
   const entryTrendSeries = [{ name: 'Entry Vehicles', color: palette.revenue, points: entryTrendSliced.map((row) => ({ label: row.month.split(' ')[0], value: row.value })) }]
@@ -588,7 +590,7 @@ export function MarketOperations() {
   return <section>
     <ChartStyles/>
     <Head title="Market Operations" description="Read-only monitoring of gate-wise vehicle movement. Entry Gate and Exit Gate are independent operations and are never combined."/>
-    <FilterBar fields={['date', 'gate']} values={filters} onChange={update} onClear={clear}/>
+    <FilterBar fields={['market', 'gate', 'daterange']} values={filters} onChange={update} onClear={clear}/>
 
     <SectionHeading>Entry Operations</SectionHeading>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -676,15 +678,15 @@ function TraderProfileModal({ name, close }) {
 /* ---------------------------------------------------------------------- */
 
 export function InspectionMonitoring() {
-  const [filters, setFilters] = useState({ date: '', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
+  const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const clear = () => setFilters({ date: '', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
+  const clear = () => setFilters({ daterange: 'All Time', market: 'All Markets', commodity: 'All Commodities', trader: 'All Traders', inspector: 'All Inspectors', status: 'All Statuses' })
   const visitRows = Object.entries(traderInspectionHistory).flatMap(([trader, rows]) => rows.map((row) => ({ ...row, trader })))
-    .filter((row) => (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) && (filters.trader === 'All Traders' || row.trader === filters.trader) && (filters.inspector === 'All Inspectors' || row.inspector === filters.inspector) && (filters.status === 'All Statuses' || row.status === filters.status))
+    .filter((row) => (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) && (filters.trader === 'All Traders' || row.trader === filters.trader) && (filters.inspector === 'All Inspectors' || row.inspector === filters.inspector) && (filters.status === 'All Statuses' || row.status === filters.status) && matchesDateRange(row.date, filters.daterange, filters.customRange))
   return <section>
     <ChartStyles/>
     <Head title="Inspection Monitoring" description="Read-only monitoring of inspector activity and case outcomes."/>
-    <FilterBar fields={['date', 'commodity', 'trader', 'inspector', 'status']} values={filters} onChange={update} onClear={clear}/>
+    <FilterBar fields={['market', 'daterange', 'commodity', 'trader', 'inspector', 'status']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Total Visits" value={String(inspectionTotals.visits).padStart(2, '0')} note="Field visits recorded"/>
       <Kpi label="Pending Cases" value={String(inspectionTotals.pending).padStart(2, '0')} note="Inspection cases open"/>
@@ -720,10 +722,10 @@ export function FinancialMonitoring() {
   const followUps = useFollowUps()
   const [showPendingFees, setShowPendingFees] = useState(false)
   const [followUpToast, setFollowUpToast] = useState('')
-  const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
+  const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
   const [profile, setProfile] = useState(null)
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const clear = () => setFilters({ date: '', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
+  const clear = () => setFilters({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', trader: 'All Traders', status: 'All Statuses', duration: 'Last 6 Months' })
   const grossSales = topTraders.reduce((sum, row) => sum + row.sales, 0)
   const totalLocalPurchase = topTraders.reduce((sum, row) => sum + row.localPurchase, 0)
   const recovered = topTraders.reduce((sum, row) => sum + (row.fees - row.outstanding), 0)
@@ -738,7 +740,7 @@ export function FinancialMonitoring() {
   return <section>
     <ChartStyles/>
     <Head title="Financial Monitoring" description="Executive financial overview, read-only."><button className="button primary" onClick={() => setShowPendingFees(true)}><AlertTriangle size={16}/> Pending Fees ({topTraders.filter((row) => row.outstanding > 0).length})</button></Head>
-    <FilterBar fields={['date', 'month', 'fy', 'trader', 'status']} values={filters} onChange={update} onClear={clear}/>
+    <FilterBar fields={['market', 'daterange', 'month', 'fy', 'trader', 'status']} values={filters} onChange={update} onClear={clear}/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Gross Sales" value={money(grossSales)} note="Current month, all traders"/>
       <Kpi label="Net Fee-Applicable Sales" value={money(grossSales - totalLocalPurchase)} note="After local purchase deductions"/>
@@ -833,13 +835,13 @@ const reportTypes = [
 
 export function ManagementReports() {
   const [report, setReport] = useState('trader')
-  const [filters, setFilters] = useState({ date: '', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
+  const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const clear = () => setFilters({ date: '', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
+  const clear = () => setFilters({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const exportFile = (format) => { const file = new Blob([`APMC Digital Mandi - ${reportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.${format}`; link.click(); URL.revokeObjectURL(link.href) }
   return <section>
     <Head title="Reports & Analytics"><button className="button secondary" onClick={() => exportFile('pdf')}><Download size={16}/> PDF Export</button><button className="button secondary" onClick={() => exportFile('xlsx')}><Download size={16}/> Excel Export</button></Head>
-    <FilterBar fields={['date', 'month', 'fy', 'commodity', 'trader']} values={filters} onChange={change} onClear={clear}/>
+    <FilterBar fields={['market', 'daterange', 'month', 'fy', 'commodity', 'trader']} values={filters} onChange={change} onClear={clear}/>
     <article className="panel">
       <div className="filters">{reportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>
 

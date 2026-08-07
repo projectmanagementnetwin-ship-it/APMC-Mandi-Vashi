@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Camera, CheckCircle2, ClipboardList, Download, Eye, FileText, History, LayoutDashboard, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
 import { useActiveCommodityNames } from './masterCommodities'
+import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 
 export const exitOperationsNav = [
   { label: 'Dashboard', path: '/exit-gate/dashboard', icon: LayoutDashboard },
@@ -163,27 +164,29 @@ function ExitRegisterSuccess({ entry, close }) {
 export function ExitLogs() {
   const commodityTypes = useActiveCommodityNames()
   const rows = useExitRows()
-  const [filters, setFilters] = useState({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
+  const [filters, setFilters] = useState({ dateRange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const changeCustom = (key, value) => setFilters((current) => ({ ...current, customRange: { ...current.customRange, [key]: value } }))
   const filtered = useMemo(() => rows.filter((row) =>
-    (!filters.date || row.date === filters.date) &&
+    matchesDateRange(row.date, filters.dateRange, filters.customRange) &&
     (filters.gate === 'All Gates' || row.exitGate === filters.gate) &&
     (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) &&
     row.trader.toLowerCase().includes(filters.trader.toLowerCase()) &&
     row.vehicle.includes(filters.vehicle)
   ), [rows, filters])
   const exportRow = (row) => { const file = new Blob([`${row.id}\n${row.vehicle}\n${row.trader}\n${row.commodity} ${row.quantity} ${row.unit}\n${row.destination}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}-exit-register.txt`; link.click(); URL.revokeObjectURL(link.href) }
-  const clear = () => setFilters({ date: '', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
+  const clear = () => setFilters({ dateRange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', gate: 'All Gates', commodity: 'All Commodities', trader: '', vehicle: '' })
   return <section>
     <Head title="Exit Logs"><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/exit-gate/exit-register"><Plus size={16}/> New Exit Register Entry</ButtonLink></Head>
     <article className="panel">
       <div className="filters extended-filters">
-        <label>Date<input type="date" onChange={(event) => change('date', event.target.value ? new Date(event.target.value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '')}/></label>
+        <label>Market<select value={filters.market} onChange={(event) => change('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
         <label>Exit Gate<select value={filters.gate} onChange={(event) => change('gate', event.target.value)}><option>All Gates</option>{gates.map((gate) => <option key={gate}>{gate}</option>)}</select></label>
         <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
         <label>Trader<input value={filters.trader} onChange={(event) => change('trader', event.target.value)} placeholder="Trader / shopkeeper"/></label>
         <label>Vehicle Number<input value={filters.vehicle} onChange={(event) => change('vehicle', event.target.value.toUpperCase())} placeholder="Vehicle number"/></label>
-        <button className="button secondary" onClick={clear}>Clear filters</button>
+        <DateRangeField value={filters.dateRange} onChange={(value) => change('dateRange', value)} custom={filters.customRange} onCustomChange={changeCustom}/>
+        <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Sr No</th><th>Date</th><th>Time</th><th>Vehicle Number</th><th>Trader / Shopkeeper</th><th>Purchaser</th><th>Bill Number</th><th>Bill Count</th><th>Commodity</th><th>Quantity</th><th>Destination</th><th>Exit Gate</th><th>Operator</th><th>Actions</th></tr></thead><tbody>{filtered.map((row, index) => <tr key={row.id}><td>{index + 1}</td><td>{row.date}</td><td>{row.time}</td><td>{row.vehicle}</td><td>{row.trader}</td><td>{row.purchaser}</td><td>{row.billNumber}</td><td>{row.billCount}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{row.destination}</td><td>{row.exitGate}</td><td>{row.operator}</td><td className="table-actions"><Link to={`/exit-gate/logs/${row.id}`}>View</Link><button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Export" onClick={() => exportRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {rows.length} exit register entries</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>

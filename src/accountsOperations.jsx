@@ -2,6 +2,7 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
 import { useGoodsMovementSummary } from './goodsMovement'
+import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
@@ -240,12 +241,26 @@ export function FeeLedger() {
   const navigate = useNavigate()
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
+  const [market, setMarket] = useState('All Markets')
+  const [trader, setTrader] = useState('')
+  const [status, setStatus] = useState('All Statuses')
+  const [dateRange, setDateRange] = useState('All Time')
+  const [customRange, setCustomRange] = useState({ from: '', to: '' })
   const downloadReceipt = (row) => { const receipt = receipts.find((item) => item.statementNumber === row.statementNumber); if (!receipt) return; const file = new Blob([`${receipt.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(receipt.amount)}\nMethod: ${receipt.method}\nDate: ${receipt.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.pdf`; link.click(); URL.revokeObjectURL(link.href) }
   const disabledStyle = { opacity: .35, cursor: 'not-allowed' }
+  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(trader.toLowerCase()) && (status === 'All Statuses' || row.paymentStatus === status) && matchesDateRange(row.paymentDate, dateRange, customRange))
+  const clear = () => { setMarket('All Markets'); setTrader(''); setStatus('All Statuses'); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }
   return <section>
     <Head title="Fee Ledger" description="Single source of truth for every trader's financial status."/>
     <article className="panel">
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Fee-Applicable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{ledger.map((row) => {
+      <div className="filters">
+        <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+        <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={trader} onChange={(event) => setTrader(event.target.value)}/></label>
+        <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>All Statuses</option><option>Pending</option><option>Partial</option><option>Paid</option></select></label>
+        <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
+        <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear Filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Fee-Applicable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => {
         const hasReceipt = receipts.some((item) => item.statementNumber === row.statementNumber)
         const canRecordPayment = row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial'
         return <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions">
@@ -361,11 +376,13 @@ export function ReconciliationDashboard() {
   const [ledgerView, setLedgerView] = useState(null)
   const [marketFilter, setMarketFilter] = useState('All Markets')
   const [traderFilter, setTraderFilter] = useState('')
+  const [dateRange, setDateRange] = useState('All Time')
+  const [customRange, setCustomRange] = useState({ from: '', to: '' })
   const onlineCount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').length
   const offlineCount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').length
   const onlineAmount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').reduce((sum, row) => sum + row.amount, 0)
   const offlineAmount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').reduce((sum, row) => sum + row.amount, 0)
-  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase()))
+  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase()) && matchesDateRange(row.paymentDate, dateRange, customRange))
   return <section>
     <Head title="Reconciliation Dashboard" description="Financial comparison between fees generated and fees received, across online and offline payments."/>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -377,9 +394,10 @@ export function ReconciliationDashboard() {
     <article className="panel">
       <PanelTitle title="Fees Reconciliation" note="Fees generated vs fees actually received, by trader"/>
       <div className="filters">
-        <label>Market<select value={marketFilter} onChange={(event) => setMarketFilter(event.target.value)}><option>All Markets</option><option>APMC Vashi Main Market</option></select></label>
+        <label>Market<select value={marketFilter} onChange={(event) => setMarketFilter(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
         <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={traderFilter} onChange={(event) => setTraderFilter(event.target.value)}/></label>
-        <button className="button secondary" onClick={() => { setMarketFilter('All Markets'); setTraderFilter('') }}>Clear Filters</button>
+        <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
+        <label className="filter-actions"><button className="button secondary" onClick={() => { setMarketFilter('All Markets'); setTraderFilter(''); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }}>Clear Filters</button></label>
       </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
     </article>
