@@ -339,7 +339,7 @@ export function ManualPaymentEntry() {
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add any observation"/></label>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button primary" type="button" onClick={save} disabled={!selected}><CheckCircle2 size={18}/> Save</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
       <button className="button secondary" type="button" onClick={() => navigate('/accounts/fee-ledger')}>Cancel</button>

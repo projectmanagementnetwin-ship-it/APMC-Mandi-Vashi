@@ -151,7 +151,7 @@ export function ExitRegister() {
         <span><strong>Quantity</strong> {form.quantity ? `${form.quantity} ${form.unit}` : '—'}</span>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button primary" type="button" onClick={save}><CheckCircle2 size={18}/> Save Exit Register</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
       <button className="button secondary" type="button" onClick={() => navigate('/exit-gate/dashboard')}>Cancel</button>

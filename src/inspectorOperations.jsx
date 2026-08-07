@@ -201,7 +201,7 @@ export function FieldVisitLog() {
       </div>
     </section>
     <section className="ops-section"><PhotoUpload photo={photo} setPhoto={setPhoto}/></section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
       <button className="button primary" type="button" onClick={submit}><CheckCircle2 size={18}/> Submit Visit</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
@@ -252,7 +252,7 @@ export function DailyCommodityRates() {
       </div>
     </section>
     {showDuplicateWarning && <div className="alert warning"><AlertTriangle size={19}/><span>An active rate band already exists for {form.commodity} on {formatDisplayDate(form.dateKey)}: {money(existing.minRate)} – {money(existing.maxRate)} per {existing.unit}. Saving will update it. <button className="link-button" type="button" onClick={loadExisting}>Load existing values</button></span></div>}
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button primary" type="button" onClick={submit}>Save</button>
       <button className="button secondary" type="button" onClick={submit}>Update</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>

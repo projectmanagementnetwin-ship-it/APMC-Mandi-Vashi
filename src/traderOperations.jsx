@@ -253,7 +253,7 @@ export function Billing() {
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
       <button className="button primary" type="button" onClick={generate} disabled={Boolean(rateIssue)} style={rateIssue ? { opacity: .45, cursor: 'not-allowed' } : undefined}><CheckCircle2 size={18}/> Generate Invoice</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>

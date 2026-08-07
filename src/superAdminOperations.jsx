@@ -1021,7 +1021,7 @@ export function SystemSettings() {
         <label className="field"><span>Logo &amp; Branding</span><div className="document-actions"><button className="button secondary" type="button" onClick={uploadLogo}>Upload Logo</button><span>PNG or SVG, max 2 MB</span></div></label>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}><button className="button primary" onClick={save}>Save Settings</button></div>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}><button className="button primary" onClick={save}>Save Settings</button></div>
   </section>
 }
 
@@ -1058,7 +1058,7 @@ export function SystemAnnouncements() {
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Description *</span><textarea value={form.description} onChange={(event) => update({ description: event.target.value })}/>{errors.description && <small className="field-error">{errors.description}</small>}</label>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button secondary" onClick={() => publish('Scheduled')}>Schedule</button>
       <button className="button primary" onClick={() => publish('Published')}><Megaphone size={18}/> Publish</button>
     </div>

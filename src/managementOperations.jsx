@@ -826,7 +826,7 @@ export function CircularsAndAnnouncements() {
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Description *</span><textarea value={form.description} onChange={(event) => update({ description: event.target.value })} placeholder="Notice details"/>{errors.description && <small className="field-error">{errors.description}</small>}</label>
       </div>
     </section>
-    <div className="page-actions" style={{ justifyContent: 'flex-end' }}>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
       <button className="button secondary" type="button" onClick={() => publish('Draft')}>Save Draft</button>
       <button className="button primary" type="button" onClick={() => publish('Published')}><Megaphone size={18}/> Publish</button>
     </div>
