@@ -7,6 +7,7 @@ import { DateRangeField, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { useLedger } from './accountsOperations'
 import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
+import { addVehicleType, isDuplicateVehicleType, toggleVehicleTypeStatus, updateVehicleType, useVehicleTypes } from './vehicleMaster'
 
 export const superAdminOperationsNav = [
   { label: 'Dashboard', path: '/super-admin/dashboard', icon: BarChart3 },
@@ -23,12 +24,10 @@ export const superAdminOperationsNav = [
   { label: 'Notification Logs', path: '/super-admin/notification-logs', icon: MessageSquare },
   { label: 'Language Management', path: '/super-admin/languages', icon: Globe2 },
   { label: 'Audit Center', path: '/super-admin/audit-center', icon: ShieldCheck },
-  { label: 'System Reports', path: '/super-admin/reports', icon: BarChart3 },
   { label: 'API & Integrations', path: '/super-admin/integrations', icon: Plug },
   { label: 'Backup & Recovery', path: '/super-admin/backup-recovery', icon: Database },
   { label: 'System Settings', path: '/super-admin/settings', icon: Settings },
   { label: 'Announcements', path: '/super-admin/announcements', icon: Megaphone },
-  { label: 'License Management', path: '/super-admin/license', icon: KeyRound },
 ]
 
 const currentAdmin = { name: 'Rohan Kulkarni', title: 'Super Administrator' }
@@ -74,19 +73,6 @@ const masterConfigs = {
       makeMasterRow({ code: 'GATE-04', type: 'Exit', market: 'APMC Vashi Main Market', usedInTransactions: true }),
     ],
   },
-  vehicle: {
-    title: 'Vehicle Master', icon: Truck, singular: 'Vehicle Type',
-    fields: [{ key: 'type', label: 'Vehicle Type' }, { key: 'description', label: 'Description (Optional)' }],
-    seed: [
-      makeMasterRow({ type: 'Goods Carrier', description: 'Standard multi-axle goods carrier / truck', usedInTransactions: true }),
-      makeMasterRow({ type: 'Mini Truck', description: 'Light commercial vehicle for smaller loads', usedInTransactions: true }),
-      makeMasterRow({ type: 'Tempo', description: 'Three-wheeler / small goods tempo', usedInTransactions: true }),
-      makeMasterRow({ type: 'Pickup', description: 'Open-body pickup vehicle', usedInTransactions: false }),
-      makeMasterRow({ type: 'Tractor', description: 'Tractor-trolley for bulk produce', usedInTransactions: false }),
-      makeMasterRow({ type: 'Container', description: 'Closed container truck', usedInTransactions: false }),
-      makeMasterRow({ type: 'Other', description: 'Any vehicle type not listed above', usedInTransactions: false }),
-    ],
-  },
   category: {
     title: 'Trader Categories', icon: Tags, singular: 'Category',
     fields: [{ key: 'name', label: 'Category Name' }, { key: 'description', label: 'Description' }],
@@ -113,8 +99,8 @@ const traderCategoryOptions = masterConfigs.category.seed.map((row) => row.name)
 const marketOptions = masterConfigs.market.seed.map((row) => row.name)
 
 let feeVersions = [
-  { id: 'FEE-2026-002', marketFee: 0.75, governmentFee: 0.50, entryPassFee: 50, effectiveFrom: '01 Apr 2026', effectiveTo: '', version: 'v2', status: 'Active', remarks: 'Approved by market committee for FY 2026-27.' },
-  { id: 'FEE-2025-001', marketFee: 0.70, governmentFee: 0.45, entryPassFee: 40, effectiveFrom: '01 Apr 2025', effectiveTo: '31 Mar 2026', version: 'v1', status: 'Superseded', remarks: 'Initial statutory rate for FY 2025-26.' },
+  { id: 'FEE-2026-002', marketFee: 0.75, governmentFee: 0.50, effectiveFrom: '01 Apr 2026', effectiveTo: '', version: 'v2', status: 'Active', remarks: 'Approved by market committee for FY 2026-27.' },
+  { id: 'FEE-2025-001', marketFee: 0.70, governmentFee: 0.45, effectiveFrom: '01 Apr 2025', effectiveTo: '31 Mar 2026', version: 'v1', status: 'Superseded', remarks: 'Initial statutory rate for FY 2025-26.' },
 ]
 
 const roleOptions = ['Entry Gate Officer', 'Exit Gate Officer', 'Trader', 'Inspector', 'Accounts Officer', 'Management', 'Super Admin']
@@ -423,7 +409,78 @@ export function CommodityMaster() {
 
 export function MarketMaster() { return <MasterDataPanel configKey="market"/> }
 export function GateMaster() { return <MasterDataPanel configKey="gate"/> }
-export function VehicleMaster() { return <MasterDataPanel configKey="vehicle"/> }
+
+const vehicleSizeOptions = ['Small', 'Medium', 'Large']
+const emptyVehicleForm = () => ({ type: '', sizeCategory: vehicleSizeOptions[0], description: '', entryFee: '50' })
+
+export function VehicleMaster() {
+  const vehicles = useVehicleTypes()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All Statuses')
+  const [editing, setEditing] = useState(null)
+  const [form, setForm] = useState(emptyVehicleForm())
+  const [errors, setErrors] = useState({})
+  const [historyRow, setHistoryRow] = useState(null)
+  const [toast, setToast] = useState('')
+  const filtered = vehicles.filter((row) => row.type.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'All Statuses' || row.status === statusFilter))
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const openNew = () => { setEditing({ isNew: true }); setForm(emptyVehicleForm()); setErrors({}) }
+  const openEdit = (row) => { setEditing({ isNew: false, id: row.id }); setForm({ type: row.type, sizeCategory: row.sizeCategory, description: row.description, entryFee: String(row.entryFee) }); setErrors({}) }
+  const closeModal = () => setEditing(null)
+  const validate = () => {
+    const next = {}
+    if (!form.type.trim()) next.type = 'Enter a vehicle type.'
+    else if (isDuplicateVehicleType(form.type, editing?.isNew ? undefined : editing?.id)) next.type = 'A vehicle type with this name already exists.'
+    if (!form.entryFee || Number(form.entryFee) <= 0) next.entryFee = 'Enter a valid entry fee.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    if (editing.isNew) {
+      const row = addVehicleType(form)
+      pushAudit({ module: 'Vehicle Master', action: 'Vehicle Type Created', oldValue: '—', newValue: row.type, market: 'APMC Vashi Main Market', remarks: `New vehicle type added — entry fee ₹${row.entryFee}, instantly available at Entry Gate.` })
+      setToast('Vehicle type added successfully.')
+    } else {
+      updateVehicleType(editing.id, form)
+      pushAudit({ module: 'Vehicle Master', action: 'Vehicle Type Updated', oldValue: editing.id, newValue: form.type, market: 'APMC Vashi Main Market', remarks: `Entry fee set to ₹${form.entryFee}.` })
+      setToast('Vehicle type updated successfully.')
+    }
+    closeModal()
+  }
+  const toggleStatus = (row) => {
+    const updated = toggleVehicleTypeStatus(row.id)
+    pushAudit({ module: 'Vehicle Master', action: `Vehicle Type ${updated.status === 'Active' ? 'Activated' : 'Deactivated'}`, oldValue: row.status, newValue: updated.status, market: 'APMC Vashi Main Market', remarks: row.type })
+    setToast(`${row.type} ${updated.status === 'Active' ? 'activated' : 'deactivated'}.`)
+  }
+  const exportVehicles = () => { exportRowsAsCsv(filtered, [{ key: 'type', label: 'Vehicle Type' }, { key: 'sizeCategory', label: 'Size Category' }, { key: 'entryFee', label: 'Entry Fee' }, { key: 'description', label: 'Description' }, { key: 'status', label: 'Status' }], 'vehicle-master.csv'); setToast('Vehicle Master exported successfully.') }
+  return <section>
+    <Head title="Vehicle Master" description="Vehicle types and their Goods Entry Fee, by size — read live by Entry Gate to charge the correct fee per vehicle."><button className="button primary" onClick={openNew}><Truck size={16}/> Add Vehicle Type</button></Head>
+    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
+    <article className="panel">
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search vehicle type" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option></select></label>
+        <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
+        <button className="button secondary" onClick={exportVehicles}><Download size={16}/> Export</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Vehicle Type</th><th>Size Category</th><th>Entry Fee</th><th>Description</th><th>Used In Transactions</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.type}</td><td>{row.sizeCategory}</td><td>{money(row.entryFee)}</td><td>{row.description}</td><td>{row.usedInTransactions ? 'Yes' : 'No'}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title={row.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(row)}>{row.status === 'Active' ? <Lock size={15}/> : <Unlock size={15}/>}</button><button title="Audit History" onClick={() => setHistoryRow(row)}><Eye size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {vehicles.length} records</span></div>
+    </article>
+    {editing && <ScrollModal eyebrow="APMC SUPER ADMIN · VEHICLE MASTER" title={editing.isNew ? 'Add Vehicle Type' : 'Edit Vehicle Type'} subtitle="The Entry Fee here is charged live at Entry Gate for this vehicle type." close={closeModal} actions={<><button className="button secondary" onClick={closeModal}>Cancel</button><button className="button primary" onClick={save}>Save</button></>}>
+      <div className="form-grid">
+        <Field label="Vehicle Type *" value={form.type} onChange={(value) => update({ type: value })}/>
+        {errors.type && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.type}</small>}
+        <Field label="Size Category" value={form.sizeCategory} options={vehicleSizeOptions} onChange={(value) => update({ sizeCategory: value })}/>
+        <Field label="Entry Fee (₹) *" type="number" value={form.entryFee} onChange={(value) => update({ entryFee: value })}/>
+        {errors.entryFee && <small className="field-error" style={{ gridColumn: '1 / -1', marginTop: '-.6rem' }}>{errors.entryFee}</small>}
+        <Field label="Description (Optional)" value={form.description} onChange={(value) => update({ description: value })} full/>
+      </div>
+    </ScrollModal>}
+    {historyRow && <ScrollModal eyebrow="AUDIT HISTORY" title={historyRow.type} subtitle={`Created by ${historyRow.createdBy} on ${historyRow.createdDate}`} close={() => setHistoryRow(null)}>
+      <div className="timeline">{auditRows.filter((row) => row.remarks?.includes(historyRow.type) || row.newValue === historyRow.type).map((row) => <div key={row.id}><i className="dot blue"/><strong>{row.action}</strong><span>{row.user} · {row.timestamp}</span></div>)}{!auditRows.some((row) => row.remarks?.includes(historyRow.type) || row.newValue === historyRow.type) && <div><i className="dot blue"/><strong>Record created</strong><span>{historyRow.createdBy} · {historyRow.createdDate}</span></div>}</div>
+    </ScrollModal>}
+  </section>
+}
 export function TraderCategoryMaster() { return <MasterDataPanel configKey="category"/> }
 export function PaymentModeMaster() { return <MasterDataPanel configKey="paymentMode"/> }
 
@@ -536,13 +593,13 @@ export function TraderManagementAdmin() {
 export function FeeConfiguration() {
   const [versions, setVersions] = useState(feeVersions)
   const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState({ marketFee: '0.75', governmentFee: '0.50', entryPassFee: '50', effectiveFrom: '', remarks: '' })
+  const [form, setForm] = useState({ marketFee: '0.75', governmentFee: '0.50', effectiveFrom: '', remarks: '' })
   const [message, setMessage] = useState('')
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
   const publish = () => {
     const nextVersionNo = versions.length + 1
     const updated = versions.map((row) => row.status === 'Active' ? { ...row, status: 'Superseded', effectiveTo: form.effectiveFrom ? new Date(form.effectiveFrom).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : row.effectiveTo } : row)
-    const entry = { id: `FEE-2026-${String(nextVersionNo).padStart(3, '0')}`, marketFee: Number(form.marketFee), governmentFee: Number(form.governmentFee), entryPassFee: Number(form.entryPassFee), effectiveFrom: form.effectiveFrom ? new Date(form.effectiveFrom).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : nowStamp().date, effectiveTo: '', version: `v${nextVersionNo}`, status: 'Active', remarks: form.remarks.trim() }
+    const entry = { id: `FEE-2026-${String(nextVersionNo).padStart(3, '0')}`, marketFee: Number(form.marketFee), governmentFee: Number(form.governmentFee), effectiveFrom: form.effectiveFrom ? new Date(form.effectiveFrom).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : nowStamp().date, effectiveTo: '', version: `v${nextVersionNo}`, status: 'Active', remarks: form.remarks.trim() }
     feeVersions = [entry, ...updated]; setVersions(feeVersions)
     pushAudit({ module: 'Fee Configuration', action: 'New Fee Version Published', oldValue: versions.find((row) => row.status === 'Active')?.version || '—', newValue: `${entry.version} · ${entry.marketFee}% / ${entry.governmentFee}%`, market: 'APMC Vashi Main Market', remarks: entry.remarks })
     setMessage('New fee version published. Past invoices are unaffected and continue to reflect the rate active at the time they were generated.')
@@ -550,23 +607,21 @@ export function FeeConfiguration() {
   }
   const active = versions.find((row) => row.status === 'Active')
   return <section>
-    <Head title="Fees Configuration" description="Statutory market fee, government fee and entry pass fee, versioned by effective date."><button className="button primary" onClick={() => setCreating(true)}><Percent size={16}/> New Fee Version</button></Head>
+    <Head title="Fees Configuration" description="Statutory market fee and government fee, versioned by effective date. Entry pass / Goods Entry fees are configured per vehicle type in Vehicle Master."><button className="button primary" onClick={() => setCreating(true)}><Percent size={16}/> New Fee Version</button></Head>
     {message && <Toast message={message} onClose={() => setMessage('')}/>}
-    {active && <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+    {active && <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
       <Kpi label="Active Market Fee" value={`${active.marketFee}%`} note={`Since ${active.effectiveFrom}`}/>
       <Kpi label="Active Government Fee" value={`${active.governmentFee}%`} note={`Since ${active.effectiveFrom}`}/>
-      <Kpi label="Entry Pass Fee" value={money(active.entryPassFee)} note="Per vehicle"/>
       <Kpi label="Current Version" value={active.version} note="Active configuration"/>
     </div>}
     <article className="panel">
       <PanelTitle title="Fee Version History" note="Complete history — past invoices never change after a fee update"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Version</th><th>Market Fee %</th><th>Government Fee %</th><th>Entry Pass Fee</th><th>Effective From</th><th>Effective To</th><th>Remarks</th><th>Status</th></tr></thead><tbody>{versions.map((row) => <tr key={row.id}><td>{row.version}</td><td>{row.marketFee}%</td><td>{row.governmentFee}%</td><td>{money(row.entryPassFee)}</td><td>{row.effectiveFrom}</td><td>{row.effectiveTo || '—'}</td><td>{row.remarks}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Version</th><th>Market Fee %</th><th>Government Fee %</th><th>Effective From</th><th>Effective To</th><th>Remarks</th><th>Status</th></tr></thead><tbody>{versions.map((row) => <tr key={row.id}><td>{row.version}</td><td>{row.marketFee}%</td><td>{row.governmentFee}%</td><td>{row.effectiveFrom}</td><td>{row.effectiveTo || '—'}</td><td>{row.remarks}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
     {creating && <ScrollModal eyebrow="APMC SUPER ADMIN · FEE CONFIGURATION" title="Publish New Fee Version" subtitle="Takes effect from the selected date. The current active version is automatically superseded." close={() => setCreating(false)} actions={<><button className="button secondary" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" onClick={publish}>Publish</button></>}>
       <div className="form-grid">
         <Field label="Market Fee %" type="number" value={form.marketFee} onChange={(value) => update({ marketFee: value })}/>
         <Field label="Government Fee %" type="number" value={form.governmentFee} onChange={(value) => update({ governmentFee: value })}/>
-        <Field label="Entry Pass Fee" type="number" value={form.entryPassFee} onChange={(value) => update({ entryPassFee: value })}/>
         <Field label="Effective From" type="date" value={form.effectiveFrom} onChange={(value) => update({ effectiveFrom: value })}/>
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Reason for the fee update"/></label>
       </div>
@@ -829,33 +884,6 @@ export function AuditCenter() {
 }
 
 /* ---------------------------------------------------------------------- */
-/* 10. System Reports                                                     */
-/* ---------------------------------------------------------------------- */
-
-const systemReportTypes = [['user', 'User Report'], ['role', 'Role Report'], ['config', 'Configuration Report'], ['audit', 'Audit Report'], ['usage', 'System Usage Report'], ['login', 'Login Report'], ['master', 'Master Data Report']]
-
-export function SystemReports() {
-  const commodities = useMasterCommodities()
-  const [report, setReport] = useState('user')
-  const [toast, setToast] = useState('')
-  const exportFile = () => { const file = new Blob([`APMC Digital Mandi - ${systemReportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.txt`; link.click(); URL.revokeObjectURL(link.href); setToast(`${systemReportTypes.find(([key]) => key === report)[1]} exported.`) }
-  return <section>
-    <Head title="System Reports" description="Administrative reports only — no business/financial dashboards."><button className="button secondary" onClick={exportFile}><Download size={16}/> Export Report</button></Head>
-    {toast && <Toast message={toast} onClose={() => setToast('')}/>}
-    <article className="panel">
-      <div className="filters">{systemReportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>
-      {report === 'user' && <div className="table-wrap"><table className="data-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last Login</th></tr></thead><tbody>{users.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.role}</td><td><Status>{row.status}</Status></td><td>{row.lastLogin}</td></tr>)}</tbody></table></div>}
-      {report === 'role' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Role</th><th>User Count</th></tr></thead><tbody>{roleOptions.map((role) => <tr key={role}><td>{role}</td><td>{users.filter((row) => row.role === role).length}</td></tr>)}</tbody></table></div>}
-      {report === 'config' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Configuration Item</th><th>Current Value</th></tr></thead><tbody><tr><td>Active Fee Version</td><td>{feeVersions.find((row) => row.status === 'Active')?.version}</td></tr><tr><td>Enabled Workflow Rules</td><td>{workflowRules.filter((row) => row.status === 'Enabled').length} of {workflowRules.length}</td></tr><tr><td>Active Languages</td><td>{languages.filter((row) => row.status === 'Active').length}</td></tr></tbody></table></div>}
-      {report === 'audit' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Timestamp</th><th>Module</th><th>Action</th><th>User</th></tr></thead><tbody>{auditRows.slice(0, 10).map((row) => <tr key={row.id}><td>{row.timestamp}</td><td>{row.module}</td><td>{row.action}</td><td>{row.user}</td></tr>)}</tbody></table></div>}
-      {report === 'usage' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody><tr><td>Total Users</td><td>{users.length}</td></tr><tr><td>Active Sessions</td><td>09</td></tr><tr><td>Today's Transactions</td><td>14</td></tr><tr><td>Storage Used</td><td>{license.storageUsed}</td></tr></tbody></table></div>}
-      {report === 'login' && <div className="table-wrap"><table className="data-table"><thead><tr><th>User</th><th>Role</th><th>Last Login</th><th>Status</th></tr></thead><tbody>{users.map((row) => <tr key={row.id}><td>{row.name}</td><td>{row.role}</td><td>{row.lastLogin}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>}
-      {report === 'master' && <div className="table-wrap"><table className="data-table"><thead><tr><th>Master</th><th>Total Records</th><th>Active</th></tr></thead><tbody><tr><td>Commodity Master</td><td>{commodities.length}</td><td>{commodities.filter((row) => row.status === 'Active').length}</td></tr>{Object.entries(masterConfigs).map(([key, config]) => <tr key={key}><td>{config.title}</td><td>{config.seed.length}</td><td>{config.seed.filter((row) => row.status === 'Active').length}</td></tr>)}</tbody></table></div>}
-    </article>
-  </section>
-}
-
-/* ---------------------------------------------------------------------- */
 /* 11. API & Integrations                                                 */
 /* ---------------------------------------------------------------------- */
 
@@ -995,42 +1023,6 @@ export function SystemAnnouncements() {
     <article className="panel" style={{ marginTop: '1rem' }}>
       <PanelTitle title="Announcements" note="Most recent first"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Announcement No.</th><th>Title</th><th>Type</th><th>Publish Date</th><th>Expiry Date</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.title}</td><td>{row.type}</td><td>{row.publishDate}</td><td>{row.expiryDate || '—'}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
-    </article>
-  </section>
-}
-
-/* ---------------------------------------------------------------------- */
-/* 15. License Management                                                 */
-/* ---------------------------------------------------------------------- */
-
-export function LicenseManagement() {
-  return <section>
-    <Head title="License Management" description="System information dashboard — license, version, health and usage at a glance."/>
-    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Current Product Version" value={license.version} note="Deployed release"/>
-      <Kpi label="Installed Build" value={license.build} note="Current build number"/>
-      <Kpi label="License Expiry" value={license.expiry} note="Renewal required before this date"/>
-      <Kpi label="Database Version" value={license.dbVersion} note="Data layer version"/>
-    </div>
-    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: '.75rem' }}>
-      <Kpi label="Active Users" value={String(license.totalUsers).padStart(2, '0')} note="Licensed seats in use"/>
-      <Kpi label="Storage Used" value={license.storageUsed} note="Of allocated quota"/>
-      <Kpi label="Last Backup Date" value={license.lastBackup} note="Most recent successful backup"/>
-      <Kpi label="Last System Update" value={license.lastUpdate} note="Most recent platform update"/>
-    </div>
-    <article className="panel">
-      <PanelTitle title="System Health" note="Live status of core services"/>
-      <div className="read-only"><span>Database Status</span><strong><Status>{systemHealth.database}</Status></strong></div>
-      <div className="read-only"><span>Server Status</span><strong><Status>{systemHealth.server}</Status></strong></div>
-      <div className="read-only"><span>API Status</span><strong><Status>{systemHealth.api}</Status></strong></div>
-    </article>
-    <article className="panel">
-      <PanelTitle title="License Key" note="Masked for security"/>
-      <div className="read-only"><span>License Key</span><strong>{license.key}</strong></div>
-    </article>
-    <article className="panel">
-      <PanelTitle title="Modules Enabled" note="Included in the current license"/>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '.6rem' }}>{license.modules.map((moduleName) => <div className="read-only" key={moduleName} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{moduleName}</span><Status>Active</Status></div>)}</div>
     </article>
   </section>
 }

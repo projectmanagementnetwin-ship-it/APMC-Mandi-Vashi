@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, BarChart3, Camera, CheckCircle2, ClipboardCheck, Download, Eye, Flag, History, LayoutDashboard, Plus, Search, Trash2, TrendingUp, Upload, X } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, ClipboardCheck, Download, Eye, Flag, GitCompare, History, LayoutDashboard, Plus, Search, Trash2, TrendingUp, Upload, Users, X } from 'lucide-react'
 import { formatDisplayDate, getActiveRate, nextRateId, todayDateKey, upsertRate, useCommodityRates } from './commodityRates'
 import { useActiveCommodityNames } from './masterCommodities'
 import { useGoodsMovementSummary } from './goodsMovement'
@@ -8,14 +8,17 @@ import { resolveFollowUp, useFollowUps } from './followUps'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
+import { useLedger, traderMaster } from './accountsOperations'
+import { useLocalPurchases } from './localPurchases'
+import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
+import { downloadDocumentPdf } from './pdfExport'
 
 export const inspectorOperationsNav = [
   { label: 'Dashboard', path: '/inspector/dashboard', icon: LayoutDashboard },
-  { label: 'Field Visit Log', path: '/inspector/field-visit', icon: ClipboardCheck },
-  { label: 'Daily Commodity Rates', path: '/inspector/daily-rates', icon: TrendingUp },
-  { label: 'Commodity Rate History', path: '/inspector/rate-history', icon: BarChart3 },
-  { label: 'Inspection Cases', path: '/inspector/review-queue', icon: Flag },
-  { label: 'Inspection History', path: '/inspector/history', icon: History },
+  { label: 'Field Visits & Cases', path: '/inspector/field-visit', icon: ClipboardCheck },
+  { label: 'Commodity Rates', path: '/inspector/daily-rates', icon: TrendingUp },
+  { label: 'Reconciliation Dashboard', path: '/inspector/reconciliation', icon: GitCompare },
+  { label: 'Trader Master', path: '/inspector/trader-master', icon: Users },
 ]
 
 const currentInspector = { name: 'Suresh Kadam', market: 'APMC Vashi Main Market' }
@@ -143,10 +146,10 @@ export function InspectorDashboard() {
       <label>Status<select value={filters.status} onChange={(event) => update('status', event.target.value)}><option>All Statuses</option><option>Draft</option><option>Submitted</option></select></label>
     </div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Today's Field Visits" value={String(todayVisits.length).padStart(2, '0')} note="Recorded for selected date"/>
+      <Kpi label="Field Visit" value={String(todayVisits.length).padStart(2, '0')} note="Recorded for selected date"/>
       <Kpi label="Pending Inspection Cases" value={String(pendingCases).padStart(2, '0')} note="Awaiting inspector review"/>
       <Kpi label="Escalated Cases" value={String(escalated).padStart(2, '0')} note="Visible to APMC Management"/>
-      <Kpi label="Today's Commodity Rates Entered" value={String(todayRates.length).padStart(2, '0')} note="Rate bands published"/>
+      <Kpi label="Commodity Rates Entered" value={String(todayRates.length).padStart(2, '0')} note="Rate bands published"/>
     </div>
     <div className="ops-grid">
       <article className="panel">
@@ -156,9 +159,9 @@ export function InspectorDashboard() {
         </div>
       </article>
       <article className="panel"><PanelTitle title="Quick actions" note="Start or continue inspection tasks"/><div className="quick-actions">
-        <ButtonLink primary to="/inspector/field-visit"><ClipboardCheck size={17}/> Start Field Visit</ButtonLink>
+        <ButtonLink primary to="/inspector/field-visit?tab=new"><ClipboardCheck size={17}/> Start Field Visit</ButtonLink>
         <ButtonLink to="/inspector/daily-rates"><TrendingUp size={17}/> Add Commodity Rate</ButtonLink>
-        <ButtonLink to="/inspector/review-queue"><Flag size={17}/> Open Inspection Cases</ButtonLink>
+        <ButtonLink to="/inspector/field-visit?tab=cases"><Flag size={17}/> Open Inspection Cases</ButtonLink>
       </div></article>
     </div>
     <article className="panel">
@@ -175,11 +178,30 @@ export function InspectorDashboard() {
 const emptyVisitForm = () => ({ trader: null, shop: '', commodity: commodityTypes[0], godown: '', stockObserved: '', notes: '', remarks: '' })
 const makeVisitMeta = () => { const now = new Date(); return { id: nextVisitNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) } }
 
-export function FieldVisitLog() {
-  const commodityTypes = useActiveCommodityNames()
+export function FieldVisitsAndCases() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const prefillTrader = useMemo(() => { const name = searchParams.get('trader'); return name ? traderDirectory.find((trader) => trader.name === name) || null : null }, [searchParams])
+  const cases = useCases()
+  const initialTab = ['new', 'cases', 'history'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'new'
+  const [tab, setTab] = useState(initialTab)
+  const [prefillTrader, setPrefillTrader] = useState(() => { const name = searchParams.get('trader'); return name ? traderDirectory.find((trader) => trader.name === name) || null : null })
+  const openCases = cases.filter((row) => row.status === 'Open').length
+  const goToNewVisit = (trader) => { setPrefillTrader(trader || null); setTab('new') }
+  return <section>
+    <Head title="Field Visits & Cases" description="Start a field visit, work assigned inspection cases, and look up past visits — all in one place."/>
+    <div className="filters">
+      <button type="button" className={`button ${tab === 'new' ? 'primary' : 'secondary'}`} onClick={() => setTab('new')}><ClipboardCheck size={16}/> New Visit</button>
+      <button type="button" className={`button ${tab === 'cases' ? 'primary' : 'secondary'}`} onClick={() => setTab('cases')}><Flag size={16}/> Assigned Cases{openCases ? ` (${openCases})` : ''}</button>
+      <button type="button" className={`button ${tab === 'history' ? 'primary' : 'secondary'}`} onClick={() => setTab('history')}><History size={16}/> Visit History</button>
+    </div>
+    {tab === 'new' && <FieldVisitForm prefillTrader={prefillTrader} onCancel={() => navigate('/inspector/dashboard')}/>}
+    {tab === 'cases' && <InspectionCasesPanel onStartInspection={goToNewVisit}/>}
+    {tab === 'history' && <InspectionHistoryPanel onStartVisit={() => goToNewVisit(null)}/>}
+  </section>
+}
+
+function FieldVisitForm({ prefillTrader, onCancel }) {
+  const commodityTypes = useActiveCommodityNames()
   const [meta, setMeta] = useState(makeVisitMeta)
   const [form, setForm] = useState(() => prefillTrader ? { ...emptyVisitForm(), trader: prefillTrader, shop: prefillTrader.shop } : emptyVisitForm())
   const [photo, setPhoto] = useState(null)
@@ -203,10 +225,9 @@ export function FieldVisitLog() {
     setSaved('submitted'); setForm(emptyVisitForm()); setPhoto(null); setErrors({}); setMeta(makeVisitMeta())
   }
   const reset = () => { setForm(emptyVisitForm()); setPhoto(null); setErrors({}) }
-  return <section>
-    <Head title="Field Visit Log"/>
+  return <>
     <div className="ops-system"><span><strong>Visit Number:</strong> {meta.id}</span><span><strong>Date:</strong> {meta.date}</span><span><strong>Time:</strong> {meta.time}</span><span><strong>Inspector:</strong> {currentInspector.name}</span><span><strong>Market:</strong> {currentInspector.market}</span><em>Auto-assigned</em></div>
-    {saved && <div className="success-banner"><CheckCircle2 size={19}/> {saved === 'submitted' ? 'Visit submitted and added to Inspection History.' : 'Draft saved for this session.'}</div>}
+    {saved && <div className="success-banner"><CheckCircle2 size={19}/> {saved === 'submitted' ? 'Visit submitted and saved to Visit History.' : 'Draft saved for this session.'}</div>}
     <section className="ops-section">
       <div className="form-grid">
         <TraderDropdown value={form.trader?.name} onChange={(trader) => update({ trader, shop: trader?.shop || form.shop })} error={errors.trader}/>
@@ -223,12 +244,12 @@ export function FieldVisitLog() {
       <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
       <button className="button primary" type="button" onClick={submit}><CheckCircle2 size={18}/> Submit Visit</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
-      <button className="button secondary" type="button" onClick={() => navigate('/inspector/dashboard')}>Cancel</button>
+      <button className="button secondary" type="button" onClick={onCancel}>Cancel</button>
     </div>
-  </section>
+  </>
 }
 
-export function DailyCommodityRates() {
+export function CommodityRates() {
   const commodityTypes = useActiveCommodityNames()
   const rates = useCommodityRates()
   const [form, setForm] = useState({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' })
@@ -256,10 +277,19 @@ export function DailyCommodityRates() {
     setMessage(result === 'updated' ? '✅ Commodity rate updated successfully.' : '✅ Commodity rate saved successfully.')
   }
   const reset = () => { setForm({ commodity: commodityTypes[0], dateKey: todayDateKey(), minRate: '', maxRate: '', unit: 'Kg', remarks: '' }); setErrors({}); setMessage(''); setSavedKey(null) }
+
+  const [filters, setFilters] = useState({ date: '', market: 'All Markets', commodity: 'All Commodities' })
+  const [viewing, setViewing] = useState(null)
+  const changeFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+  const filteredRates = useMemo(() => rates.filter((row) => (!filters.date || row.dateKey === filters.date) && (filters.commodity === 'All Commodities' || row.commodity === filters.commodity)), [rates, filters])
+  const clearFilters = () => setFilters({ date: '', market: 'All Markets', commodity: 'All Commodities' })
+  const selectedCommodityHistory = useMemo(() => rates.filter((row) => row.commodity === form.commodity).sort((a, b) => b.dateKey.localeCompare(a.dateKey)), [rates, form.commodity])
+
   return <section>
-    <Head title="Daily Commodity Rate"/>
+    <Head title="Commodity Rates" description="Add today's rate band for a commodity, and look up past entries below."/>
     {message && <div className="success-banner"><CheckCircle2 size={19}/> {message}</div>}
     <section className="ops-section">
+      <h2>Add / Update Rate</h2>
       <div className="form-grid">
         <Select label="Commodity *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })}/>
         <Field label="Market Date *" type="date" value={form.dateKey} onChange={(value) => update({ dateKey: value })}/>
@@ -275,6 +305,27 @@ export function DailyCommodityRates() {
       <button className="button secondary" type="button" onClick={submit}>Update</button>
       <button className="button secondary" type="button" onClick={reset}>Reset</button>
     </div>
+    <article className="panel">
+      <PanelTitle title={`Historic Rates — ${form.commodity}`} note="Past rate bands entered for the commodity currently selected above, most recent first"/>
+      {selectedCommodityHistory.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Minimum Rate</th><th>Maximum Rate</th><th>Average Rate</th><th>Entered By</th></tr></thead><tbody>{selectedCommodityHistory.slice(0, 8).map((row) => <tr key={row.id}><td>{formatDisplayDate(row.dateKey)}</td><td>{money(row.minRate)}</td><td>{money(row.maxRate)}</td><td>{money((row.minRate + row.maxRate) / 2)}</td><td>{row.enteredBy}</td></tr>)}</tbody></table></div>
+      : <p className="muted">No previous rate entries recorded for {form.commodity}.</p>}
+    </article>
+    <article className="panel">
+      <PanelTitle title="Rate History" note="Every commodity rate band entered so far"/>
+      <div className="filters">
+        <label>Market<select value={filters.market} onChange={(event) => changeFilter('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+        <label>Date<input type="date" value={filters.date} onChange={(event) => changeFilter('date', event.target.value)}/></label>
+        <label>Commodity<select value={filters.commodity} onChange={(event) => changeFilter('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
+        <label className="filter-actions"><button className="button secondary" onClick={clearFilters}>Clear filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Date</th><th>Minimum Rate</th><th>Maximum Rate</th><th>Average Rate</th><th>Entered By</th><th>Last Updated</th><th>Actions</th></tr></thead><tbody>{filteredRates.map((row) => <tr key={row.id}><td>{row.commodity}</td><td>{formatDisplayDate(row.dateKey)}</td><td>{money(row.minRate)}</td><td>{money(row.maxRate)}</td><td>{money((row.minRate + row.maxRate) / 2)}</td><td>{row.enteredBy}</td><td>{row.updatedAt}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filteredRates.length} of {rates.length} rate entries</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
+    </article>
+    {viewing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewing(null)}><X size={19}/></button>
+      <div className="modal-pass-head"><div><p>APMC VASHI · DAILY COMMODITY RATE</p><h2>{viewing.commodity}</h2><span>{formatDisplayDate(viewing.dateKey)}</span></div></div>
+      <div className="modal-pass-grid"><PassItem label="Minimum Rate" value={money(viewing.minRate)}/><PassItem label="Maximum Rate" value={money(viewing.maxRate)}/><PassItem label="Average Rate" value={money((viewing.minRate + viewing.maxRate) / 2)}/><PassItem label="Unit" value={viewing.unit}/><PassItem label="Entered By" value={viewing.enteredBy}/><PassItem label="Last Updated" value={viewing.updatedAt}/><PassItem label="Remarks" value={viewing.remarks || '—'}/></div>
+      <div className="modal-actions"><button className="button primary" onClick={() => setViewing(null)}>Close</button></div>
+    </section></div>}
   </section>
 }
 
@@ -286,27 +337,31 @@ function recommendedAction(item) {
   return 'Recommend a routine documentation review at the next scheduled visit.'
 }
 
-export function InspectionCases() {
+function InspectionCasesPanel({ onStartInspection }) {
   const cases = useCases()
   const [opened, setOpened] = useState(null)
-  return <section>
-    <Head title="Inspection Cases"/>
+  const [market, setMarket] = useState('All Markets')
+  return <>
     <article className="panel">
+      <PanelTitle title="Assigned Inspection Cases" note="Cases assigned by the system or by APMC Management"/>
+      <div className="filters">
+        <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+        <label className="filter-actions"><button className="button secondary" onClick={() => setMarket('All Markets')}>Clear Filters</button></label>
+      </div>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Case ID</th><th>Trader</th><th>Shop</th><th>Reason</th><th>Assigned By</th><th>Priority</th><th>Created Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{cases.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.trader}</td><td>{row.shop}</td><td>{row.reason}</td><td>{row.assignedBy}</td><td>{row.priority}</td><td>{row.createdDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setOpened(row.id)}>View</button></td></tr>)}</tbody></table></div>
     </article>
-    {opened && <CaseDetail caseId={opened} close={() => setOpened(null)}/>}
-  </section>
+    {opened && <CaseDetail caseId={opened} close={() => setOpened(null)} onStartInspection={onStartInspection}/>}
+  </>
 }
 
-function CaseDetail({ caseId, close }) {
-  const navigate = useNavigate()
+function CaseDetail({ caseId, close, onStartInspection }) {
   const cases = useCases()
   const visits = useVisits()
   const item = cases.find((row) => row.id === caseId)
   const [remarks, setRemarks] = useState(item.inspectorRemarks || '')
   const traderVisits = visits.filter((row) => row.traderName === item.trader)
   const previousRemarks = cases.filter((row) => row.trader === item.trader && row.id !== item.id && row.inspectorRemarks)
-  const startInspection = () => navigate(`/inspector/field-visit?trader=${encodeURIComponent(item.trader)}`)
+  const startInspection = () => { const trader = traderDirectory.find((row) => row.name === item.trader) || { name: item.trader, shop: item.shop }; onStartInspection(trader); close() }
   const markReviewed = () => { updateCase(item.id, { decision: 'Reviewed', inspectorRemarks: remarks, status: 'Reviewed' }); pushActivity('Case Reviewed', `${item.id} · ${item.trader}`); close() }
   const escalate = () => { updateCase(item.id, { decision: 'Escalated', inspectorRemarks: remarks, status: 'Escalated', visibleToManagement: true }); pushActivity('Case Escalated', `${item.id} · ${item.trader}`); close() }
   const clearCase = () => { updateCase(item.id, { decision: 'Cleared', inspectorRemarks: remarks, status: 'Cleared' }); pushActivity('Inspection Completed', `${item.id} · ${item.trader}`); close() }
@@ -336,7 +391,7 @@ function CaseDetail({ caseId, close }) {
   </section></div>
 }
 
-export function InspectionHistory() {
+function InspectionHistoryPanel({ onStartVisit }) {
   const commodityTypes = useActiveCommodityNames()
   const visits = useVisits()
   const submitted = useMemo(() => visits.filter((row) => row.status === 'Submitted'), [visits])
@@ -352,11 +407,11 @@ export function InspectionHistory() {
     (filters.status === 'All Statuses' || row.status === filters.status) &&
     `${row.id} ${row.traderName} ${row.notes}`.toLowerCase().includes(filters.search.toLowerCase())
   ), [submitted, filters])
-  const download = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nTrader: ${row.traderName}\nCommodity: ${row.commodity}\nNotes: ${row.notes}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const download = (row) => downloadDocumentPdf({ filename: `${row.id}.pdf`, eyebrow: 'APMC Vashi · Inspection Record', title: row.id, reference: `${row.date}, ${row.time}`, rows: [['Trader', row.traderName], ['Commodity', row.commodity], ['Status', row.status], ['Notes', row.notes || '—']] })
   const clear = () => setFilters({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', trader: '', commodity: 'All Commodities', inspector: '', status: 'All Statuses', search: '' })
-  return <section>
-    <Head title="Inspection History"><ButtonLink primary to="/inspector/field-visit"><Plus size={16}/> Start Field Visit</ButtonLink></Head>
+  return <>
     <article className="panel">
+      <div className="panel-title"><div><h2>Visit History</h2><p>All submitted field visits</p></div><button className="button primary" type="button" onClick={onStartVisit}><Plus size={16}/> Start Field Visit</button></div>
       <div className="filters extended-filters">
         <label className="filter-search"><Search size={17}/><input placeholder="Search visit, trader or notes" value={filters.search} onChange={(event) => change('search', event.target.value)}/></label>
         <label>Market<select value={filters.market} onChange={(event) => change('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
@@ -367,7 +422,7 @@ export function InspectionHistory() {
         <DateRangeField value={filters.daterange} onChange={(value) => change('daterange', value)} custom={filters.customRange} onCustomChange={changeCustom}/>
         <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit Number</th><th>Trader</th><th>Commodity</th><th>Visit Date</th><th>Inspection Status</th><th>Outcome</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.traderName}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td><td>{row.remarks ? 'Flagged for review' : 'Recorded'}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button><button title="Download" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Visit Number</th><th>Trader</th><th>Commodity</th><th>Visit Date</th><th>Inspection Status</th><th>Outcome</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.traderName}</td><td>{row.commodity}</td><td>{row.date}</td><td><Status>{row.status}</Status></td><td>{row.remarks ? 'Flagged for review' : 'Recorded'}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button><button title="Download PDF" onClick={() => download(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {submitted.length} inspection records</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
     </article>
     {viewing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewing(null)}><X size={19}/></button>
@@ -384,33 +439,66 @@ export function InspectionHistory() {
       </div>
       <div className="modal-actions"><button className="button primary" onClick={() => setViewing(null)}>Close</button></div>
     </section></div>}
+  </>
+}
+
+export function InspectorReconciliationDashboard() {
+  const ledger = useLedger()
+  const goodsMovement = useGoodsMovementSummary()
+  const localPurchases = useLocalPurchases()
+  const chain = useReconciliationChain(ledger)
+  const commodityChain = useCommodityReconciliationChain()
+  const [traderFilter, setTraderFilter] = useState('')
+  const [commodityFilter, setCommodityFilter] = useState('')
+  const [market, setMarket] = useState('All Markets')
+  return <section>
+    <Head title="Reconciliation Dashboard" description="Entry of Goods vs Billing (Sale of Goods), reconciled per trader and per commodity — moved here from Accounts Officer so field verification and the paper trail sit with the same login."/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <Kpi label="Traders Fully Reconciled" value={String(chain.filter((row) => row.status === 'Fully Reconciled').length).padStart(2, '0')} note={`of ${chain.length} traders`}/>
+      <Kpi label="Traders With Gaps" value={String(chain.filter((row) => row.gaps.length).length).padStart(2, '0')} note="Entry vs billing mismatch"/>
+      <Kpi label="Total Local Purchase Declared" value={money(ledger.reduce((sum, row) => sum + row.localPurchase, 0))} note="Across all traders this month"/>
+      <Kpi label="Commodities With Gaps" value={String(commodityChain.filter((row) => row.gaps.length).length).padStart(2, '0')} note={`of ${commodityChain.length} commodities`}/>
+    </div>
+    <article className="panel">
+      <PanelTitle title="Entry of Goods vs Billing — 5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
+      <div className="filters">
+        <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+        <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={traderFilter} onChange={(event) => setTraderFilter(event.target.value)}/></label>
+        <label className="filter-actions"><button className="button secondary" onClick={() => { setMarket('All Markets'); setTraderFilter('') }}>Clear Filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
+    </article>
+    <article className="panel">
+      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+    </article>
+    <article className="panel">
+      <PanelTitle title="Reconciliation by Commodity" note="The same chain broken down by commodity across the whole market, so a gap can be traced to what was actually traded"/>
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search commodity" value={commodityFilter} onChange={(event) => setCommodityFilter(event.target.value)}/></label>
+        <label className="filter-actions"><button className="button secondary" onClick={() => setCommodityFilter('')}>Clear Filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Entry of Goods</th><th>Exit of Goods</th><th>Invoices</th><th>Total Sale</th><th>Fees Calculated (1.25%)</th><th>Status</th></tr></thead><tbody>{commodityChain.filter((row) => row.commodity.toLowerCase().includes(commodityFilter.toLowerCase())).map((row) => <tr key={row.commodity} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.commodity}</td><td>{row.entryCount} lines · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{row.saleCount}</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {!commodityChain.length && <p className="muted">No commodity movement or sales recorded yet.</p>}
+      {commodityChain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{commodityChain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.commodity}><AlertTriangle size={18}/><span><strong>{row.commodity}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
+    </article>
+    <article className="panel">
+      <PanelTitle title="Local Purchase Reconciliation" note="Local purchase entries recorded by traders, cross-checked against the selected seller trader's own market activity"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Bill Number</th><th>Trader</th><th>Purchased From</th><th>Amount</th><th>Month</th><th>Verification</th></tr></thead><tbody>{localPurchases.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.id}><td>{row.billNumber}</td><td>{row.trader}</td><td>{row.vendor}</td><td>{money(row.amount)}</td><td>{row.monthKey}</td><td><Status>{row.verified === false ? 'Unverified' : row.verified === true ? 'Verified' : '—'}</Status></td></tr>)}</tbody></table></div>
+      {!localPurchases.length && <p className="muted">No local purchase entries recorded yet.</p>}
+    </article>
   </section>
 }
 
-export function CommodityRateHistory() {
-  const commodityTypes = useActiveCommodityNames()
-  const rates = useCommodityRates()
-  const [filters, setFilters] = useState({ date: '', market: 'All Markets', commodity: 'All Commodities' })
-  const [viewing, setViewing] = useState(null)
-  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const filtered = useMemo(() => rates.filter((row) => (!filters.date || row.dateKey === filters.date) && (filters.commodity === 'All Commodities' || row.commodity === filters.commodity)), [rates, filters])
-  const clear = () => setFilters({ date: '', market: 'All Markets', commodity: 'All Commodities' })
+export function InspectorTraderMaster() {
+  const [search, setSearch] = useState('')
+  const filtered = traderMaster.filter((row) => `${row.name} ${row.license} ${row.gstin}`.toLowerCase().includes(search.toLowerCase()))
   return <section>
-    <Head title="Commodity Rate History"><ButtonLink primary to="/inspector/daily-rates"><Plus size={16}/> Add Commodity Rate</ButtonLink></Head>
+    <Head title="Trader Master" description="Read-only trader reference used for verification during reconciliation and field visits."/>
     <article className="panel">
-      <div className="filters">
-        <label>Market<select value={filters.market} onChange={(event) => change('market', event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
-        <label>Date<input type="date" value={filters.date} onChange={(event) => change('date', event.target.value)}/></label>
-        <label>Commodity<select value={filters.commodity} onChange={(event) => change('commodity', event.target.value)}><option>All Commodities</option>{commodityTypes.map((commodity) => <option key={commodity}>{commodity}</option>)}</select></label>
-        <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
-      </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Date</th><th>Minimum Rate</th><th>Maximum Rate</th><th>Average Rate</th><th>Entered By</th><th>Last Updated</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.commodity}</td><td>{formatDisplayDate(row.dateKey)}</td><td>{money(row.minRate)}</td><td>{money(row.maxRate)}</td><td>{money((row.minRate + row.maxRate) / 2)}</td><td>{row.enteredBy}</td><td>{row.updatedAt}</td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button></td></tr>)}</tbody></table></div>
-      <div className="pagination"><span>Showing {filtered.length} of {rates.length} rate entries</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
+      <div className="filters"><label className="filter-search"><Search size={17}/><input placeholder="Search trader, license or GSTIN" value={search} onChange={(event) => setSearch(event.target.value)}/></label></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader Name</th><th>License Number</th><th>Shop Number</th><th>GSTIN</th><th>Mobile</th><th>Shop Address</th><th>Trader Category</th><th>Status</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.license}</td><td>{row.shopNumber}</td><td>{row.gstin}</td><td>{row.mobile}</td><td>{row.address}</td><td>{row.category}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
     </article>
-    {viewing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewing(null)}><X size={19}/></button>
-      <div className="modal-pass-head"><div><p>APMC VASHI · DAILY COMMODITY RATE</p><h2>{viewing.commodity}</h2><span>{formatDisplayDate(viewing.dateKey)}</span></div></div>
-      <div className="modal-pass-grid"><PassItem label="Minimum Rate" value={money(viewing.minRate)}/><PassItem label="Maximum Rate" value={money(viewing.maxRate)}/><PassItem label="Average Rate" value={money((viewing.minRate + viewing.maxRate) / 2)}/><PassItem label="Unit" value={viewing.unit}/><PassItem label="Entered By" value={viewing.enteredBy}/><PassItem label="Last Updated" value={viewing.updatedAt}/><PassItem label="Remarks" value={viewing.remarks || '—'}/></div>
-      <div className="modal-actions"><button className="button primary" onClick={() => setViewing(null)}>Close</button></div>
-    </section></div>}
   </section>
 }

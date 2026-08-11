@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useGoodsMovementSummary, useCommodityMovementSummary } from './goodsMovement'
 import { useLocalPurchases } from './localPurchases'
-import { useInvoices } from './traderInvoices'
+import { invoiceItems, useInvoices } from './traderInvoices'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
 const COMBINED_FEE_RATE = 0.0125 // APMC Market Fee 0.75% + Government Fee 0.50%
@@ -58,11 +58,14 @@ export function useCommodityReconciliationChain() {
   const commodityMovement = useCommodityMovementSummary()
   const invoices = useInvoices()
   return useMemo(() => {
-    const commodities = [...new Set([...commodityMovement.map((row) => row.commodity), ...invoices.filter((row) => row.status === 'Generated').map((row) => row.commodity)])].filter(Boolean).sort()
+    // Flatten every generated invoice down to its line items first, so a multi-product bill
+    // attributes each commodity's own amount rather than crediting its whole total to one commodity.
+    const saleLines = invoices.filter((row) => row.status === 'Generated').flatMap((row) => invoiceItems(row).map((item) => ({ ...item, invoiceId: row.id })))
+    const commodities = [...new Set([...commodityMovement.map((row) => row.commodity), ...saleLines.map((row) => row.commodity)])].filter(Boolean).sort()
     return commodities.map((commodity) => {
       const movement = commodityMovement.find((row) => row.commodity === commodity)
-      const commoditySales = invoices.filter((row) => row.status === 'Generated' && row.commodity === commodity)
-      const totalSale = commoditySales.reduce((sum, row) => sum + row.totalAmount, 0)
+      const commoditySales = saleLines.filter((row) => row.commodity === commodity)
+      const totalSale = commoditySales.reduce((sum, row) => sum + row.amount, 0)
       const totalFees = totalSale * COMBINED_FEE_RATE
 
       const gaps = []

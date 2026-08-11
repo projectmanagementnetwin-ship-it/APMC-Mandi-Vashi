@@ -9,6 +9,7 @@ import { useApp } from './state'
 import { translateLabel } from './i18n'
 import { useLedger } from './accountsOperations'
 import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
+import { downloadDocumentPdf } from './pdfExport'
 
 export const managementOperationsNav = [
   { label: 'Dashboard', path: '/management/dashboard', icon: LayoutDashboard },
@@ -857,9 +858,9 @@ export function ManagementReports() {
   const [filters, setFilters] = useState({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const clear = () => setFilters({ daterange: 'All Time', market: 'All Markets', month: 'All Months', fy: 'FY 2026-27', commodity: 'All Commodities', trader: 'All Traders' })
-  const exportFile = () => { const file = new Blob([`APMC Digital Mandi - ${reportTypes.find(([key]) => key === report)[1]}\nGenerated ${new Date().toISOString()}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${report}-report.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const exportFile = () => downloadDocumentPdf({ filename: `${report}-report.pdf`, eyebrow: 'APMC Digital Mandi · Reports & Analytics', title: reportTypes.find(([key]) => key === report)[1], reference: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), rows: [] })
   return <section>
-    <Head title="Reports & Analytics"><button className="button secondary" onClick={exportFile}><Download size={16}/> Export Report</button></Head>
+    <Head title="Reports & Analytics"><button className="button secondary" onClick={exportFile}><Download size={16}/> Export PDF</button></Head>
     <FilterBar fields={['market', 'daterange', 'month', 'fy', 'commodity', 'trader']} values={filters} onChange={change} onClear={clear}/>
     <article className="panel">
       <div className="filters">{reportTypes.map(([key, label]) => <button key={key} className={`button ${report === key ? 'primary' : 'secondary'}`} onClick={() => setReport(key)}>{label}</button>)}</div>

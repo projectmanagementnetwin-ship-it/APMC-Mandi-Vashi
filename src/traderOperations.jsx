@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Bell, Camera, CheckCircle2, ClipboardList, CreditCard, Download, Eye, FileText, History, LayoutDashboard, Percent, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, Upload, X } from 'lucide-react'
+import { Bell, Camera, CheckCircle2, ClipboardList, CreditCard, Download, Eye, FileText, History, LayoutDashboard, Lock, Package, Percent, Plus, Printer, QrCode, Receipt as ReceiptIcon, Search, ShoppingBag, Trash2, Unlock, Upload, X } from 'lucide-react'
 import { getActiveRate, todayDateKey } from './commodityRates'
-import { useActiveCommodityNames } from './masterCommodities'
-import { addInvoice, cancelInvoice, nextInvoiceNo, updateInvoice, useInvoices } from './traderInvoices'
-import { useEntryFees } from './entryFees'
+import { addInvoice, cancelInvoice, invoiceItems, nextInvoiceNo, updateInvoice, useInvoices } from './traderInvoices'
 import { useGoodsMovementSummary } from './goodsMovement'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { addLocalPurchase, nextLocalPurchaseId, totalLocalPurchaseForMonth, useLocalPurchases } from './localPurchases'
@@ -12,6 +10,12 @@ import { useApp } from './state'
 import { translateLabel } from './i18n'
 import { useTraders } from './traderApprovals'
 import { validateLocalPurchaseSeller } from './reconciliationChain'
+import { addProduct, importProducts, isDuplicateProduct, productLabel, toggleProductStatus, updateProduct, useActiveProducts, useProducts } from './traderProducts'
+import { downloadDocumentPdf, downloadFeeReceiptPdf, downloadInvoicePdf } from './pdfExport'
+import { gstForCommodity } from './gstRates'
+import { amountInWords } from './numberToWords'
+import { addReceipt, getLedger, nextReceiptNo, useReceipts } from './accountsOperations'
+import { FeeReceiptTemplate } from './feeReceiptTemplate'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
@@ -19,15 +23,20 @@ export const traderOperationsNav = [
   { label: 'Invoice History', path: '/trader/invoices', icon: History },
   { label: 'Local Purchase', path: '/trader/local-purchase', icon: ShoppingBag },
   { label: 'Fees Summary', path: '/trader/fees', icon: Percent },
-  { label: 'Payments', path: '/trader/payments', icon: QrCode },
+  { label: 'Product Management', path: '/trader/products', icon: Package },
+  { label: 'Payments & Receipts', path: '/trader/payments', icon: QrCode },
   { label: 'Transaction History', path: '/trader/transactions', icon: ClipboardList },
   { label: 'Notifications', path: '/trader/notifications', icon: Bell },
 ]
 
+function useProductCommodityOptions() {
+  const products = useActiveProducts()
+  return useMemo(() => [...new Set(products.map(productLabel))].sort(), [products])
+}
+
 const currentTrader = { name: 'Shree Ganesh Dry Fruits', shop: 'Shop A-124', license: 'APMC/DF/2018/214' }
 const marketFeeRate = 0.75
 const governmentFeeRate = 0.50
-const commodityTypes = ['Cashew W320', 'Black Pepper', 'Cardamom', 'Turmeric Fingers', 'Almonds Mamra', 'Raisins Green', 'Pistachios Roasted', 'Dry Ginger']
 const units = ['Kg', 'Bags', 'Boxes']
 const invoiceStatuses = ['Draft', 'Generated', 'Cancelled']
 const activityTypes = ['Invoice Created', 'Invoice Edited', 'Invoice Cancelled', 'Fees Generated', 'Payment Completed', 'Payment Failed', 'Receipt Downloaded']
@@ -81,9 +90,7 @@ function useAudit() { return useSyncExternalStore(auditSubscribe, getAudit) }
 function pushAudit(partial) { const now = new Date(); const row = { id: `AL-${auditSeq++}`, date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), status: 'Success', ...partial }; auditRows = [row, ...auditRows]; auditNotify() }
 
 let txnSeq = 88342001
-let receiptSeq = 5501
 function nextTxnRef() { return `ICICI-TXN-${txnSeq++}` }
-function nextReceiptNo() { return `RCPT-2026-${receiptSeq++}` }
 
 let notifications = [
   { id: 'NT-1', title: 'Fees Generated', message: 'Monthly fee statement for August 2026 is ready for review.', date: '05 Aug 2026', time: '12:00 PM', read: false },
@@ -122,7 +129,7 @@ const ButtonLink = ({ to, children, primary = false }) => <Link className={`butt
 function Head({ title, children }) { const { language } = useApp(); return <div className="page-heading ops-head"><div><h1>{translateLabel(title, language)}</h1></div>{children && <div className="page-actions">{children}</div>}</div> }
 function PanelTitle({ title, note, link, children }) { const { language } = useApp(); return <div className="panel-title"><div><h2>{translateLabel(title, language)}</h2><p>{note}</p></div>{link && <ButtonLink to={link}>View history</ButtonLink>}{children}</div> }
 function Kpi({ label, value, note, tone = 'teal' }) { const { language } = useApp(); return <article className={`ops-kpi ${tone}`}><span>{translateLabel(label, language)}</span><strong style={{ fontFamily: "'Montserrat', sans-serif" }}>{value}</strong><small>{note}</small></article> }
-function Field({ label, value, type = 'text', onChange, error, placeholder, full = false }) { const { language } = useApp(); return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{translateLabel(label, language)}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>{error && <small className="field-error">{error}</small>}</label> }
+function Field({ label, value, type = 'text', onChange, onKeyDown, error, placeholder, full = false }) { const { language } = useApp(); return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{translateLabel(label, language)}</span><input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)} onKeyDown={onKeyDown}/>{error && <small className="field-error">{error}</small>}</label> }
 function Select({ label, value, options, onChange, full = false }) { return <label className="field" style={full ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span><select value={value} onChange={(event) => onChange(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select></label> }
 function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
 function Status({ children }) {
@@ -135,37 +142,78 @@ function Status({ children }) {
 }
 
 function InvoiceTemplate({ invoice, copyLabel }) {
-  return <article className="gate-pass">
-    <div className="pass-top">
-      <div><p>AGRICULTURAL PRODUCE MARKET COMMITTEE, VASHI</p><h2>Tax Invoice</h2><span>{invoice.id} · Generated through APMC Digital Mandi</span>{copyLabel && <span className="status status-blue" style={{ display: 'inline-block', marginTop: '.5rem' }}>{copyLabel}</span>}</div>
-      <div className="qr"><QrCode size={78}/><small>Scan to verify invoice</small></div>
+  const lines = invoiceItems(invoice)
+  const gstLines = lines.map((line) => { const gst = gstForCommodity(line.commodity); return { ...line, hsn: gst.hsn, gstRate: gst.rate } })
+  const taxable = gstLines.reduce((sum, line) => sum + line.amount, 0)
+  const cgst = gstLines.reduce((sum, line) => sum + (line.amount * line.gstRate) / 200, 0)
+  const sgst = cgst
+  const grandTotal = taxable + cgst + sgst
+  const primaryGstRate = gstLines[0]?.gstRate ?? 5
+  return <article className="tax-invoice">
+    <div className="tax-invoice-letterhead">
+      <div className="tax-invoice-emblem">A</div>
+      <div className="tax-invoice-letterhead-text"><p className="tax-invoice-market">AGRICULTURAL PRODUCE MARKET COMMITTEE, VASHI</p><small>Sector 19, APMC Market Yard, Vashi, Navi Mumbai - 400705 · GSTIN: 27AAAAA0000A1Z5</small></div>
+      {copyLabel && <span className="status status-blue">{copyLabel}</span>}
     </div>
-    <div className="pass-grid">
-      <PassItem label="Invoice Number" value={invoice.id}/>
-      <PassItem label="Invoice Date & Time" value={`${invoice.date}, ${invoice.time}`}/>
-      <PassItem label="Trader & License" value={`${currentTrader.name} · ${currentTrader.license}`}/>
-      <PassItem label="Buyer Name" value={invoice.buyerName || '—'}/>
-      <PassItem label="Buyer Mobile" value={invoice.buyerMobile || '—'}/>
-      <PassItem label="Commodity" value={invoice.commodity}/>
-      <PassItem label="Quantity" value={`${invoice.quantity} ${invoice.unit}`}/>
-      <PassItem label="Unit Rate" value={money(invoice.rate)}/>
-      <PassItem label="Total Amount" value={money(invoice.totalAmount)}/>
+    <div className="tax-invoice-title-row">
+      <h2>Tax Invoice</h2>
+      <div className="tax-invoice-meta"><span><strong>Invoice No.</strong> {invoice.id}</span><span><strong>Date</strong> {invoice.date}, {invoice.time}</span></div>
     </div>
-    <div className="pass-footer"><span>Generated through APMC Digital Mandi</span><Status>{invoice.status}</Status></div>
+    <div className="tax-invoice-parties">
+      <div className="tax-invoice-party"><p>Sold By</p><strong>{currentTrader.name}</strong><span>{currentTrader.shop}</span><span>License: {currentTrader.license}</span></div>
+      <div className="tax-invoice-party"><p>Billed To</p><strong>{invoice.buyerName || 'Cash Buyer'}</strong><span>{invoice.buyerMobile || '—'}</span>{invoice.buyerGstin && <span>GSTIN: {invoice.buyerGstin}</span>}<span>Payment Mode: {invoice.paymentMode || 'Cash'}</span></div>
+      <div className="tax-invoice-qr"><QrCode size={64}/><small>Scan to verify</small></div>
+    </div>
+    <table className="tax-invoice-items">
+      <thead><tr><th>Sr</th><th>HSN</th><th>Description of Goods</th><th>Qty</th><th>Unit</th><th>Rate (₹)</th><th>Taxable Value (₹)</th></tr></thead>
+      <tbody>{gstLines.map((line, index) => <tr key={index}><td>{index + 1}</td><td>{line.hsn}</td><td>{line.commodity}</td><td>{line.quantity}</td><td>{line.unit}</td><td>{money(line.rate)}</td><td>{money(line.amount)}</td></tr>)}</tbody>
+    </table>
+    <div className="tax-invoice-summary">
+      <div className="tax-invoice-words"><span>Amount in Words</span><strong>{amountInWords(grandTotal)}</strong></div>
+      <div className="tax-invoice-totals">
+        <div><span>Taxable Value</span><strong>{money(taxable)}</strong></div>
+        <div><span>CGST @ {(primaryGstRate / 2).toFixed(1)}%</span><strong>{money(cgst)}</strong></div>
+        <div><span>SGST @ {(primaryGstRate / 2).toFixed(1)}%</span><strong>{money(sgst)}</strong></div>
+        <div className="tax-invoice-grand-total"><span>Grand Total</span><strong>{money(grandTotal)}</strong></div>
+      </div>
+    </div>
+    <div className="tax-invoice-footer">
+      <div className="tax-invoice-declaration">
+        <p>Declaration: Goods once sold will not be taken back. Subject to Vashi jurisdiction only.</p>
+        <p>GST rates shown are illustrative, per common HSN classification, for demonstration only.</p>
+        <p>This is a system-generated invoice through APMC Digital Mandi.</p>
+        <Status>{invoice.status}</Status>
+      </div>
+      <div className="tax-invoice-signature"><span>For {currentTrader.name}</span><div className="signature-line"/><span>Authorised Signatory</span></div>
+    </div>
   </article>
+}
+
+function downloadInvoiceBillPdf(invoice, copyLabel) {
+  downloadInvoicePdf({
+    filename: `${invoice.id}.pdf`,
+    invoiceNo: invoice.id,
+    date: invoice.date,
+    time: invoice.time,
+    copyLabel,
+    seller: { name: currentTrader.name, lines: [currentTrader.shop, `License: ${currentTrader.license}`] },
+    buyer: { name: invoice.buyerName, lines: [invoice.buyerMobile || '—', ...(invoice.buyerGstin ? [`GSTIN: ${invoice.buyerGstin}`] : []), `Payment Mode: ${invoice.paymentMode || 'Cash'}`] },
+    items: invoiceItems(invoice),
+    status: invoice.status,
+  })
 }
 
 function InvoiceModal({ invoice, close, justGenerated = false }) {
   const [copy, setCopy] = useState('Buyer Copy')
-  const downloadPdf = () => { const blob = new Blob([`APMC Digital Mandi - Tax Invoice\n${invoice.id}\n${invoice.date}, ${invoice.time}\nTrader: ${currentTrader.name} (${currentTrader.license})\nBuyer: ${invoice.buyerName || '-'}\nCommodity: ${invoice.commodity}\nQuantity: ${invoice.quantity} ${invoice.unit}\nRate: ${money(invoice.rate)}\nTotal Amount: ${money(invoice.totalAmount)}\nGenerated through APMC Digital Mandi`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${invoice.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadPdf = () => downloadInvoiceBillPdf(invoice, copy)
   const printCopy = (label) => { setCopy(label); setTimeout(() => window.print(), 60) }
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={close}><X size={19}/></button>
     <InvoiceTemplate invoice={invoice} copyLabel={copy}/>
-    <p className="muted" style={{ padding: '0 1.4rem', margin: '-.5rem 0 .5rem', fontSize: '.76rem' }}>Print two copies of this bill — one for the Exit Gate operator and one for the buyer's own reference.</p>
+    <p className="muted" style={{ padding: '0 1.4rem', margin: '.9rem 0 0', fontSize: '.76rem' }}>Print two copies of this bill — one for the Exit Gate operator and one for the buyer's own reference.</p>
     <div className="modal-actions">
       <button className="button secondary" onClick={() => printCopy('Exit Gate Copy')}><Printer size={16}/> Print Exit Gate Copy</button>
       <button className="button secondary" onClick={() => printCopy('Buyer Copy')}><Printer size={16}/> Print Buyer Copy</button>
-      <button className="button secondary" onClick={downloadPdf}><Download size={16}/> Download</button>
+      <button className="button secondary" onClick={downloadPdf}><Download size={16}/> Download PDF</button>
       {justGenerated && <ButtonLink to="/trader/invoices">View Invoice History</ButtonLink>}
       <button className="button primary" onClick={close}>{justGenerated ? 'New Invoice' : 'Close'}</button>
     </div>
@@ -175,14 +223,14 @@ function InvoiceModal({ invoice, close, justGenerated = false }) {
 function BillsTable({ rows }) { return <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div> }
 
 export function TraderDashboard() {
-  const commodityTypes = useActiveCommodityNames()
+  const commodityTypes = useProductCommodityOptions()
   const invoices = useInvoices()
   const statements = useStatements()
   const localPurchases = useLocalPurchases()
   useEffect(() => { generateFeeReminders(invoices, statements, localPurchases) }, [invoices, statements, localPurchases])
-  const [filters, setFilters] = useState({ date: '2026-08-05', commodity: 'All Commodities' })
+  const [filters, setFilters] = useState({ date: todayDateKey(), commodity: 'All Commodities' })
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const filtered = useMemo(() => invoices.filter((row) => filters.commodity === 'All Commodities' || row.commodity === filters.commodity), [invoices, filters])
+  const filtered = useMemo(() => invoices.filter((row) => filters.commodity === 'All Commodities' || invoiceItems(row).some((item) => item.commodity === filters.commodity)), [invoices, filters])
   const selectedDateLabel = filters.date ? new Date(filters.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
   const selectedMonthLabel = filters.date ? new Date(filters.date).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : ''
   const todayInvoices = filtered.filter((row) => row.status === 'Generated' && row.date === selectedDateLabel)
@@ -190,8 +238,6 @@ export function TraderDashboard() {
   const monthlySales = filtered.filter((row) => row.status === 'Generated' && row.monthKey === selectedMonthLabel).reduce((sum, row) => sum + row.totalAmount, 0)
   const months = monthsFromInvoices(invoices)
   const totalFeesDue = months.reduce((sum, month) => sum + computeStatement(month, invoices, statements, localPurchases).outstanding, 0)
-  const entryFees = useEntryFees()
-  const traderEntryFees = entryFees.filter((row) => row.trader === currentTrader.name)
   const goodsMovement = useGoodsMovementSummary().filter((row) => row.trader === currentTrader.name)
   return <section>
     <Head title="Trader Dashboard"><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create New Bill</ButtonLink></Head>
@@ -215,83 +261,158 @@ export function TraderDashboard() {
       </div></article>
     </div>
     <article className="panel">
-      <PanelTitle title="Goods Entry Fee Charges" note="Rs 150 gate entry fee collected against vehicles bringing goods for this trader"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt No.</th><th>Vehicle</th><th>Amount</th><th>Method</th><th>Date</th><th>Time</th></tr></thead><tbody>{traderEntryFees.slice(0, 6).map((row) => <tr key={row.id}><td>{row.id}</td><td>{row.vehicle}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.date}</td><td>{row.time}</td></tr>)}{!traderEntryFees.length && <tr><td colSpan="6" className="muted">No entry fee receipts recorded yet.</td></tr>}</tbody></table></div>
-    </article>
-    <article className="panel">
       <PanelTitle title="Goods Movement Reconciliation" note="Goods brought into the market (Entry Gate) vs goods sold and exited (Exit Gate)"/>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}{!goodsMovement.length && <tr><td colSpan="5" className="muted">No entry or exit records yet.</td></tr>}</tbody></table></div>
     </article>
   </section>
 }
 
-const emptyInvoiceForm = () => ({ commodity: commodityTypes[0], quantity: '', unit: 'Kg', rate: '', buyerName: '', buyerMobile: '', remarks: '' })
+const billingUid = () => Math.random().toString(36).slice(2, 10)
+const emptyDraftLine = () => ({ query: { text: '' }, commodity: '', unit: 'Kg', quantity: '', rate: '' })
+const emptyInvoiceForm = () => ({ buyerName: '', buyerMobile: '', buyerGstin: '', paymentMode: 'Cash', remarks: '' })
 const makeInvoiceMeta = () => { const now = new Date(); return { id: nextInvoiceNo(), date: now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), time: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }), monthKey: now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) } }
+const paymentModes = ['Cash', 'UPI / QR', 'Bank Transfer', 'Cheque', 'Credit']
+
+function ProductSearch({ query, onQueryChange, error }) {
+  const products = useActiveProducts()
+  const [open, setOpen] = useState(false)
+  const options = products.filter((row) => `${row.commodity} ${row.type}`.toLowerCase().includes(query.text.toLowerCase()))
+  return <div className="autocomplete commodity-search" style={{ gridColumn: '1 / -1' }}>
+    <label className="field"><span>Commodity / Type *</span>
+      <input value={query.text} autoComplete="off" placeholder="Search commodity or type — e.g. Cashew W320" onFocus={() => setOpen(true)} onChange={(event) => { onQueryChange({ text: event.target.value }); setOpen(true) }} onKeyDown={(event) => { if (event.key === 'Enter' && options[0]) { event.preventDefault(); onQueryChange({ pick: options[0] }); setOpen(false) } }}/>
+      {error && <small className="field-error">{error}</small>}
+    </label>
+    {open && <div className="suggestions">{options.map((row) => <button type="button" key={row.id} onMouseDown={() => { onQueryChange({ pick: row }); setOpen(false) }}><strong>{row.commodity} · {row.type}</strong><span>{row.unit} · Reference {money(row.price)}</span></button>)}{!options.length && <span>No matching product — add it in Product Management</span>}</div>}
+  </div>
+}
 
 export function Billing() {
-  const commodityTypes = useActiveCommodityNames()
   const navigate = useNavigate()
   const [meta, setMeta] = useState(makeInvoiceMeta)
   const [form, setForm] = useState(emptyInvoiceForm())
+  const [items, setItems] = useState([])
+  const [draftLine, setDraftLine] = useState(emptyDraftLine)
   const [errors, setErrors] = useState({})
   const [previewInvoice, setPreviewInvoice] = useState(null)
   const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const totalAmount = Number(form.quantity || 0) * Number(form.rate || 0)
-  const approvedRate = getActiveRate(form.commodity, todayDateKey())
-  const rateIssue = approvedRate && form.rate !== '' && Number(form.rate) < approvedRate.minRate ? `⚠ Entered rate is below today's approved minimum market rate (${money(approvedRate.minRate)}/${approvedRate.unit}).`
-    : approvedRate && form.rate !== '' && Number(form.rate) > approvedRate.maxRate ? `⚠ Entered rate is above today's approved maximum market rate (${money(approvedRate.maxRate)}/${approvedRate.unit}).`
+  const removeItem = (id) => setItems((current) => current.filter((item) => item.id !== id))
+
+  const approvedRate = getActiveRate(draftLine.commodity, todayDateKey())
+  const draftRateIssue = approvedRate && draftLine.rate !== '' && Number(draftLine.rate) < approvedRate.minRate ? `⚠ Below today's approved minimum (${money(approvedRate.minRate)}/${approvedRate.unit}).`
+    : approvedRate && draftLine.rate !== '' && Number(draftLine.rate) > approvedRate.maxRate ? `⚠ Above today's approved maximum (${money(approvedRate.maxRate)}/${approvedRate.unit}).`
     : null
+  const draftAmount = Number(draftLine.quantity || 0) * Number(draftLine.rate || 0)
+  const canAddLine = draftLine.commodity && Number(draftLine.quantity) > 0 && Number(draftLine.rate) > 0
+  const handleDraftQuery = (next) => {
+    if (next.pick) setDraftLine((current) => ({ ...current, query: { text: productLabel(next.pick) }, commodity: productLabel(next.pick), unit: next.pick.unit, rate: String(next.pick.price) }))
+    else setDraftLine((current) => ({ ...current, query: next, commodity: '' }))
+  }
+  const addToInvoice = () => {
+    if (!canAddLine) { setErrors((current) => ({ ...current, draft: 'Search a product and enter quantity + rate before adding.' })); return }
+    setItems((current) => [...current, { id: billingUid(), commodity: draftLine.commodity, unit: draftLine.unit, quantity: Number(draftLine.quantity), rate: Number(draftLine.rate), amount: draftAmount }])
+    setDraftLine(emptyDraftLine())
+    setErrors((current) => ({ ...current, draft: undefined, items: undefined }))
+  }
+  const handleRateKeyDown = (event) => { if (event.key === 'Enter') { event.preventDefault(); addToInvoice() } }
+
+  const totalAmount = items.reduce((sum, item) => sum + item.amount, 0)
+  const gstLines = items.map((item) => { const gst = gstForCommodity(item.commodity); return { ...item, gstRate: gst.rate } })
+  const cgst = gstLines.reduce((sum, item) => sum + (item.amount * item.gstRate) / 200, 0)
+  const sgst = cgst
+  const grandTotal = totalAmount + cgst + sgst
+  const hasRateIssue = items.some((item) => {
+    const rate = getActiveRate(item.commodity, todayDateKey())
+    return rate && (item.rate < rate.minRate || item.rate > rate.maxRate)
+  })
   const validate = () => {
     const next = {}
-    if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
-    if (!form.rate || Number(form.rate) <= 0) next.rate = 'Enter unit rate.'
-    else if (rateIssue) next.rate = rateIssue
+    if (!items.length) next.items = 'Add at least one product to the invoice.'
     if (!form.buyerName.trim()) next.buyerName = 'Enter buyer name.'
     return next
   }
-  const buildEntry = (status) => ({ ...meta, commodity: form.commodity, quantity: Number(form.quantity), unit: form.unit, rate: Number(form.rate), totalAmount, buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), remarks: form.remarks.trim(), status })
-  const saveDraft = () => { addInvoice(buildEntry('Draft')); setForm(emptyInvoiceForm()); setErrors({}); setMeta(makeInvoiceMeta()) }
+  const buildEntry = (status) => {
+    const lineItems = items.map(({ commodity, unit, quantity, rate, amount }) => ({ commodity, unit, quantity, rate, amount }))
+    const primary = lineItems[0] || { commodity: '', quantity: 0, unit: 'Kg', rate: 0 }
+    return { ...meta, commodity: lineItems.map((line) => line.commodity).join(', '), quantity: primary.quantity, unit: primary.unit, rate: primary.rate, totalAmount, items: lineItems, buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), buyerGstin: form.buyerGstin.trim(), paymentMode: form.paymentMode, remarks: form.remarks.trim(), status }
+  }
+  const resetForm = () => { setForm(emptyInvoiceForm()); setItems([]); setDraftLine(emptyDraftLine()); setErrors({}) }
+  const saveDraft = () => { addInvoice(buildEntry('Draft')); resetForm(); setMeta(makeInvoiceMeta()) }
   const generate = () => {
-    if (rateIssue) { setErrors({ rate: rateIssue }); return }
+    if (hasRateIssue) { setErrors((current) => ({ ...current, rate: 'Fix the rate warnings on the added products before generating the invoice.' })); return }
     const next = validate(); setErrors(next); if (Object.keys(next).length) return
     const entry = buildEntry('Generated')
     addInvoice(entry)
     pushAudit({ activity: 'Invoice Created', reference: entry.id, details: `Invoice generated for ${entry.commodity} · ${money(entry.totalAmount)}` })
     setPreviewInvoice(entry)
-    setForm(emptyInvoiceForm()); setErrors({}); setMeta(makeInvoiceMeta())
+    resetForm(); setMeta(makeInvoiceMeta())
   }
-  const reset = () => { setForm(emptyInvoiceForm()); setErrors({}) }
   return <section>
     <Head title="Create Invoice"/>
     <div className="ops-system"><span><strong>Invoice Number:</strong> {meta.id}</span><span><strong>Invoice Date:</strong> {meta.date}</span><span><strong>Trader Name:</strong> {currentTrader.name}</span><span><strong>Shop Name:</strong> {currentTrader.shop}</span><span><strong>License Number:</strong> {currentTrader.license}</span><em>Auto-assigned</em></div>
-    <section className="ops-section">
-      <div className="form-grid">
-        <Select label="Commodity *" value={form.commodity} options={commodityTypes} onChange={(value) => update({ commodity: value })} full/>
-        <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity} placeholder="620"/>
-        <Select label="Unit *" value={form.unit} options={units} onChange={(value) => update({ unit: value })}/>
-        <div style={{ gridColumn: '1 / -1' }}>
-          {approvedRate ? <div className="lookup-success"><CheckCircle2 size={18}/><span><strong>Today's Approved Market Rate</strong><small>{money(approvedRate.minRate)} – {money(approvedRate.maxRate)} per {approvedRate.unit}</small></span></div>
-          : <div className="alert warning"><span>No approved market rate has been published for {form.commodity} today. Rate entry will not be validated.</span></div>}
-        </div>
-        <Field label="Unit Rate *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={rateIssue || errors.rate} placeholder="820" full/>
-        <label className="field read-field" style={{ gridColumn: '1 / -1' }}><span>Total Sale Amount (Auto Calculated)</span><output>{money(totalAmount)}</output></label>
-        <Field label="Buyer Name *" value={form.buyerName} onChange={(value) => update({ buyerName: value })} error={errors.buyerName} placeholder="Buyer / purchaser name"/>
-        <Field label="Buyer Mobile (optional)" value={form.buyerMobile} onChange={(value) => update({ buyerMobile: value })} placeholder="98765 43210"/>
-        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label>
+    <div className="billing-layout">
+      <div>
+        <section className="ops-section">
+          <div className="section-head"><div><h2>Add Item</h2><p>Search a product, enter quantity and rate, then add it to the invoice.</p></div><span className="muted" style={{ fontSize: '.7rem' }}>Press Enter on rate to add</span></div>
+          <div className="form-grid">
+            <ProductSearch query={draftLine.query} onQueryChange={handleDraftQuery} error={errors.draft}/>
+            <Field label="Quantity *" type="number" value={draftLine.quantity} onChange={(value) => setDraftLine((current) => ({ ...current, quantity: value }))} placeholder="620"/>
+            <Select label="Unit *" value={draftLine.unit} options={units} onChange={(value) => setDraftLine((current) => ({ ...current, unit: value }))}/>
+            {draftLine.commodity && <div style={{ gridColumn: '1 / -1' }}>
+              {approvedRate ? <div className="lookup-success"><CheckCircle2 size={18}/><span><strong>Today's Approved Market Rate</strong><small>{money(approvedRate.minRate)} – {money(approvedRate.maxRate)} per {approvedRate.unit}</small></span></div>
+              : <div className="alert warning"><span>No approved market rate has been published for {draftLine.commodity} today. Rate entry will not be validated.</span></div>}
+            </div>}
+            <Field label="Rate per unit *" type="number" value={draftLine.rate} onChange={(value) => setDraftLine((current) => ({ ...current, rate: value }))} onKeyDown={handleRateKeyDown} error={draftRateIssue} placeholder="820"/>
+            <label className="field read-field"><span>Line Amount</span><output>{money(draftAmount)}</output></label>
+          </div>
+          <div className="page-actions" style={{ justifyContent: 'flex-end', marginTop: '.7rem' }}>
+            <button className="button primary" type="button" onClick={addToInvoice} disabled={!canAddLine}><Plus size={16}/> Add to Invoice</button>
+          </div>
+        </section>
+        <section className="ops-section">
+          <div className="section-head"><div><h2>Buyer Details</h2></div></div>
+          <div className="form-grid">
+            <Field label="Buyer Name *" value={form.buyerName} onChange={(value) => update({ buyerName: value })} error={errors.buyerName} placeholder="Buyer / purchaser name"/>
+            <Field label="Buyer Mobile (optional)" value={form.buyerMobile} onChange={(value) => update({ buyerMobile: value })} placeholder="98765 43210"/>
+            <Field label="Buyer GSTIN (optional)" value={form.buyerGstin} onChange={(value) => update({ buyerGstin: value })} placeholder="27ABCDE1234F1Z5"/>
+            <Select label="Payment Mode" value={form.paymentMode} options={paymentModes} onChange={(value) => update({ paymentMode: value })}/>
+            <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={form.remarks} onChange={(event) => update({ remarks: event.target.value })} placeholder="Add any observation"/></label>
+          </div>
+        </section>
       </div>
-    </section>
-    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
-      <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
-      <button className="button primary" type="button" onClick={generate} disabled={Boolean(rateIssue)} style={rateIssue ? { opacity: .45, cursor: 'not-allowed' } : undefined}><CheckCircle2 size={18}/> Generate Invoice</button>
-      <button className="button secondary" type="button" onClick={reset}>Reset</button>
-      <button className="button secondary" type="button" onClick={() => navigate('/trader/dashboard')}>Cancel</button>
+      <aside className="billing-sidebar">
+        <div className="billing-sidebar-head"><h2>Items on this Invoice</h2><span className="billing-count">{items.length}</span></div>
+        <div className="billing-sidebar-items">
+          {items.map((item) => <div className="billing-sidebar-item" key={item.id}>
+            <div className="billing-sidebar-item-row"><strong>{item.commodity}</strong><button type="button" onClick={() => removeItem(item.id)} aria-label="Remove item"><X size={14}/></button></div>
+            <span>{item.quantity} {item.unit} × {money(item.rate)}</span>
+            <strong className="billing-sidebar-item-amount">{money(item.amount)}</strong>
+          </div>)}
+          {!items.length && <p className="billing-sidebar-empty">No products added yet.</p>}
+        </div>
+        <div className="billing-sidebar-totals">
+          <div><span>Goods Value</span><strong>{money(totalAmount)}</strong></div>
+          <div><span>CGST</span><strong>{money(cgst)}</strong></div>
+          <div><span>SGST</span><strong>{money(sgst)}</strong></div>
+          <div className="billing-sidebar-grand"><span>Total Payable</span><strong>{money(grandTotal)}</strong></div>
+        </div>
+        {errors.items && <p className="field-error" style={{ padding: '0 1.2rem' }}>{errors.items}</p>}
+        {errors.rate && <p className="field-error" style={{ padding: '0 1.2rem' }}>{errors.rate}</p>}
+        <div className="billing-sidebar-actions">
+          <button className="button primary generate" type="button" onClick={generate} disabled={hasRateIssue || !items.length}><CheckCircle2 size={18}/> Generate Invoice</button>
+          <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
+          <div className="row-2">
+            <button className="button secondary full-button" type="button" onClick={resetForm}>Reset</button>
+            <button className="button secondary full-button" type="button" onClick={() => navigate('/trader/dashboard')}>Cancel</button>
+          </div>
+        </div>
+      </aside>
     </div>
     {previewInvoice && <InvoiceModal invoice={previewInvoice} close={() => setPreviewInvoice(null)} justGenerated/>}
   </section>
 }
 
 export function InvoiceHistory() {
-  const commodityTypes = useActiveCommodityNames()
+  const commodityTypes = useProductCommodityOptions()
   const invoices = useInvoices()
   const [filters, setFilters] = useState({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', commodity: 'All Commodities', invoiceNo: '', buyer: '', status: 'All Statuses' })
   const [viewing, setViewing] = useState(null)
@@ -301,12 +422,12 @@ export function InvoiceHistory() {
   const changeCustom = (key, value) => setFilters((current) => ({ ...current, customRange: { ...current.customRange, [key]: value } }))
   const filtered = useMemo(() => invoices.filter((row) =>
     matchesDateRange(row.date, filters.daterange, filters.customRange) &&
-    (filters.commodity === 'All Commodities' || row.commodity === filters.commodity) &&
+    (filters.commodity === 'All Commodities' || invoiceItems(row).some((item) => item.commodity === filters.commodity)) &&
     row.id.toLowerCase().includes(filters.invoiceNo.toLowerCase()) &&
     row.buyerName.toLowerCase().includes(filters.buyer.toLowerCase()) &&
     (filters.status === 'All Statuses' || row.status === filters.status)
   ), [invoices, filters])
-  const downloadRow = (row) => { const file = new Blob([`${row.id}\n${row.date}, ${row.time}\nBuyer: ${row.buyerName || '-'}\n${row.commodity} · ${row.quantity} ${row.unit} @ ${money(row.rate)}\nTotal: ${money(row.totalAmount)}\nStatus: ${row.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.id}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadRow = (row) => downloadInvoiceBillPdf(row)
   const clear = () => setFilters({ daterange: 'All Time', customRange: { from: '', to: '' }, market: 'All Markets', commodity: 'All Commodities', invoiceNo: '', buyer: '', status: 'All Statuses' })
   return <section>
     <Head title="Invoice History"><button className="button secondary"><Download size={16}/> Export</button><ButtonLink primary to="/trader/billing"><Plus size={16}/> Create Invoice</ButtonLink></Head>
@@ -320,7 +441,7 @@ export function InvoiceHistory() {
         <DateRangeField value={filters.daterange} onChange={(value) => change('daterange', value)} custom={filters.customRange} onCustomChange={changeCustom}/>
         <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear filters</button></label>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Quantity</th><th>Rate</th><th>Total Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}{row.edited && <small className="muted" style={{ display: 'block' }}>Edited</small>}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{money(row.rate)}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button>{row.status === 'Generated' && <button title="Edit Invoice" onClick={() => setEditing(row)}>Edit</button>}{row.status === 'Generated' && <button title="Cancel Invoice" onClick={() => setCancelling(row)}>Cancel</button>}<button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download" onClick={() => downloadRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Invoice No</th><th>Date</th><th>Buyer</th><th>Commodity</th><th>Quantity</th><th>Rate</th><th>Total Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.id}{row.edited && <small className="muted" style={{ display: 'block' }}>Edited</small>}</td><td>{row.date}</td><td>{row.buyerName || '—'}</td><td>{row.commodity}</td><td>{row.quantity} {row.unit}</td><td>{money(row.rate)}</td><td>{money(row.totalAmount)}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button className="link-button" onClick={() => setViewing(row)}>View</button>{row.status === 'Generated' && <button title="Edit Invoice" onClick={() => setEditing(row)}>Edit</button>}{row.status === 'Generated' && <button title="Cancel Invoice" onClick={() => setCancelling(row)}>Cancel</button>}<button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download PDF" onClick={() => downloadRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {invoices.length} invoices</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
     </article>
     {viewing && <InvoiceModal invoice={viewing} close={() => setViewing(null)}/>}
@@ -330,30 +451,43 @@ export function InvoiceHistory() {
 }
 
 function EditInvoiceModal({ invoice, close }) {
-  const [form, setForm] = useState({ buyerName: invoice.buyerName || '', buyerMobile: invoice.buyerMobile || '', quantity: invoice.quantity, rate: invoice.rate, remarks: invoice.remarks || '' })
+  const [buyerName, setBuyerName] = useState(invoice.buyerName || '')
+  const [buyerMobile, setBuyerMobile] = useState(invoice.buyerMobile || '')
+  const [remarks, setRemarks] = useState(invoice.remarks || '')
+  const [items, setItems] = useState(() => invoiceItems(invoice).map((item) => ({ ...item })))
   const [errors, setErrors] = useState({})
-  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
-  const totalAmount = Number(form.quantity || 0) * Number(form.rate || 0)
+  const updateItem = (index, patch) => setItems((current) => current.map((item, i) => i === index ? { ...item, ...patch } : item))
+  const totalAmount = items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.rate || 0), 0)
   const save = () => {
     const next = {}
-    if (!form.buyerName.trim()) next.buyerName = 'Enter buyer name.'
-    if (!form.quantity || Number(form.quantity) <= 0) next.quantity = 'Enter quantity.'
-    if (!form.rate || Number(form.rate) <= 0) next.rate = 'Enter unit rate.'
+    if (!buyerName.trim()) next.buyerName = 'Enter buyer name.'
+    if (items.some((item) => !item.quantity || Number(item.quantity) <= 0 || !item.rate || Number(item.rate) <= 0)) next.items = 'Enter a valid quantity and rate for every product.'
     setErrors(next); if (Object.keys(next).length) return
-    updateInvoice(invoice.id, { buyerName: form.buyerName.trim(), buyerMobile: form.buyerMobile.trim(), quantity: Number(form.quantity), rate: Number(form.rate), totalAmount, remarks: form.remarks.trim() })
+    const updatedItems = items.map((item) => ({ commodity: item.commodity, quantity: Number(item.quantity), unit: item.unit, rate: Number(item.rate), amount: Number(item.quantity) * Number(item.rate) }))
+    updateInvoice(invoice.id, { buyerName: buyerName.trim(), buyerMobile: buyerMobile.trim(), remarks: remarks.trim(), items: updatedItems, commodity: updatedItems.map((item) => item.commodity).join(', '), quantity: updatedItems[0]?.quantity, unit: updatedItems[0]?.unit, rate: updatedItems[0]?.rate, totalAmount })
     pushAudit({ activity: 'Invoice Edited', reference: invoice.id, details: `Invoice ${invoice.id} updated · new total ${money(totalAmount)}` })
     close()
   }
-  return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth: '560px' }}>
+  return <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth: '640px' }}>
     <button className="modal-close" onClick={close}><X size={19}/></button>
     <div className="modal-pass-head"><div><p>EDIT INVOICE</p><h2>{invoice.id}</h2><span>Editing keeps the same invoice number — the updated amount is what counts toward total sales.</span></div></div>
-    <div className="form-grid" style={{ padding: '1.4rem' }}>
-      <Field label="Buyer Name *" value={form.buyerName} onChange={(value) => update({ buyerName: value })} error={errors.buyerName}/>
-      <Field label="Buyer Mobile" value={form.buyerMobile} onChange={(value) => update({ buyerMobile: value })}/>
-      <Field label="Quantity *" type="number" value={form.quantity} onChange={(value) => update({ quantity: value })} error={errors.quantity}/>
-      <Field label="Rate *" type="number" value={form.rate} onChange={(value) => update({ rate: value })} error={errors.rate}/>
-      <Field label="Remarks" value={form.remarks} onChange={(value) => update({ remarks: value })} full/>
-      <div className="read-only" style={{ gridColumn: '1 / -1' }}><span>New Total Amount</span><strong>{money(totalAmount)}</strong></div>
+    <div style={{ padding: '1.4rem', display: 'grid', gap: '1rem' }}>
+      <div className="form-grid">
+        <Field label="Buyer Name *" value={buyerName} onChange={setBuyerName} error={errors.buyerName}/>
+        <Field label="Buyer Mobile" value={buyerMobile} onChange={setBuyerMobile}/>
+        <Field label="Remarks" value={remarks} onChange={setRemarks} full/>
+      </div>
+      <div>
+        <strong style={{ fontSize: '.8rem', color: '#28484e', display: 'block', marginBottom: '.5rem' }}>Products</strong>
+        {items.map((item, index) => <div className="form-grid" key={index} style={{ marginBottom: '.6rem' }}>
+          <label className="field read-field" style={{ gridColumn: '1 / -1' }}><span>Commodity</span><output>{item.commodity} ({item.unit})</output></label>
+          <Field label="Quantity *" type="number" value={item.quantity} onChange={(value) => updateItem(index, { quantity: value })}/>
+          <Field label="Rate *" type="number" value={item.rate} onChange={(value) => updateItem(index, { rate: value })}/>
+          <label className="field read-field"><span>Amount</span><output>{money(Number(item.quantity || 0) * Number(item.rate || 0))}</output></label>
+        </div>)}
+        {errors.items && <small className="field-error">{errors.items}</small>}
+      </div>
+      <div className="read-only"><span>New Total Amount</span><strong>{money(totalAmount)}</strong></div>
     </div>
     <div className="modal-actions"><button className="button secondary" onClick={close}>Cancel</button><button className="button primary" onClick={save}>Save Changes</button></div>
   </section></div>
@@ -384,7 +518,7 @@ export function FeesSummary() {
   const [showStatement, setShowStatement] = useState(false)
   const statement = computeStatement(month, invoices, statements, localPurchases)
   const monthLocalPurchases = localPurchases.filter((row) => row.trader === currentTrader.name && row.monthKey === month)
-  const downloadStatement = () => { const file = new Blob([`APMC Digital Mandi - Fee Statement\n${statement.statementNumber} · ${month}\nGross Sales: ${money(statement.grossSales)}\nLess Local Purchase: ${money(statement.localPurchase)}\nNet Fee-Applicable Sales: ${money(statement.netSales)}\nAPMC Market Fee (${statement.marketFeeRate}%): ${money(statement.marketFee)}\nGovernment Fee (${statement.governmentFeeRate}%): ${money(statement.governmentFee)}\n--------------------------------\nTotal Amount Payable: ${money(statement.totalPayable)}\nPaid: ${money(statement.paidAmount)}\nOutstanding: ${money(statement.outstanding)}\nStatus: ${statement.status}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${statement.statementNumber}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadStatement = () => downloadDocumentPdf({ filename: `${statement.statementNumber}.pdf`, eyebrow: 'APMC Digital Mandi · Fee Statement', title: statement.statementNumber, reference: month, rows: [['Gross Sales', money(statement.grossSales)], ['Less Local Purchase', money(statement.localPurchase)], ['Net Fee-Applicable Sales', money(statement.netSales)], [`APMC Market Fee (${statement.marketFeeRate}%)`, money(statement.marketFee)], [`Government Fee (${statement.governmentFeeRate}%)`, money(statement.governmentFee)], ['Total Amount Payable', money(statement.totalPayable)], ['Paid', money(statement.paidAmount)], ['Outstanding', money(statement.outstanding)], ['Status', statement.status]] })
   return <section>
     <Head title="Fees Summary"/>
     <div className="dashboard-filters">
@@ -410,7 +544,7 @@ export function FeesSummary() {
       <div className="ops-system" style={{ marginBottom: 0 }}><span><strong>Status</strong> <Status>{statement.status}</Status></span><span><strong>Paid</strong> {money(statement.paidAmount)}</span><span><strong>Outstanding</strong> {money(statement.outstanding)}</span></div>
       <div className="page-actions" style={{ marginTop: '.9rem' }}>
         <button className="button secondary" onClick={() => setShowStatement(true)}>View Statement</button>
-        <button className="button secondary" onClick={downloadStatement}><Download size={16}/> Download Statement</button>
+        <button className="button secondary" onClick={downloadStatement}><Download size={16}/> Download Statement (PDF)</button>
         <ButtonLink primary to={`/trader/payments?month=${encodeURIComponent(month)}`}>Proceed to Payment</ButtonLink>
       </div>
     </article>
@@ -511,12 +645,40 @@ export function Payments() {
     const txnRef = (qr || gateway).ref
     updateStatement(month, { paidAmount: statement.paidAmount + statement.outstanding })
     pushAudit({ activity: 'Payment Completed', reference: statement.statementNumber, details: `${money(statement.outstanding)} paid via ${method} for ${month}` })
+    addReceipt({ number: receiptNo, trader: currentTrader.name, statementNumber: statement.statementNumber, amount: statement.outstanding, method, paymentDate: paidDate, status: 'Generated' })
     setReceipt({ number: receiptNo, amount: statement.outstanding, date: paidDate, txnRef, method })
     setQr(null); setGateway(null)
   }
-  const downloadReceipt = () => { const file = new Blob([`APMC Digital Mandi - Payment Receipt\n${receipt.number}\nStatement: ${statement.statementNumber}\nTransaction Reference: ${receipt.txnRef}\nPayment Method: ${receipt.method}\nAmount Paid: ${money(receipt.amount)}\nPayment Date: ${receipt.date}\nStatus: Successful`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.txt`; link.click(); URL.revokeObjectURL(link.href); pushAudit({ activity: 'Receipt Downloaded', reference: receipt.number, status: 'Info', details: `Receipt downloaded for ${statement.statementNumber}` }) }
+  const receiptData = receipt && { number: receipt.number, date: receipt.date, trader: { name: currentTrader.name, license: currentTrader.license }, statementNumber: statement.statementNumber, method: receipt.method, bankName: receipt.method === 'ICICI Payment Gateway' ? 'ICICI Bank' : undefined, reference: receipt.txnRef, referenceLabel: 'Transaction Reference', marketFee: statement.marketFee, governmentFee: statement.governmentFee, totalAmount: receipt.amount, status: 'Generated' }
+  const downloadReceipt = () => { downloadFeeReceiptPdf({ filename: `${receipt.number}.pdf`, ...receiptData }); pushAudit({ activity: 'Receipt Downloaded', reference: receipt.number, status: 'Info', details: `Receipt downloaded for ${statement.statementNumber}` }) }
+
+  const receiptHistory = useReceipts().filter((row) => row.trader === currentTrader.name)
+  const [historyFilters, setHistoryFilters] = useState({ search: '', method: 'All Methods', daterange: 'All Time', customRange: { from: '', to: '' } })
+  const [viewingReceipt, setViewingReceipt] = useState(null)
+  const changeHistory = (key, value) => setHistoryFilters((current) => ({ ...current, [key]: value }))
+  const changeHistoryCustom = (key, value) => setHistoryFilters((current) => ({ ...current, customRange: { ...current.customRange, [key]: value } }))
+  const filteredReceipts = useMemo(() => receiptHistory.filter((row) =>
+    `${row.number} ${row.statementNumber}`.toLowerCase().includes(historyFilters.search.toLowerCase()) &&
+    (historyFilters.method === 'All Methods' || row.method === historyFilters.method) &&
+    matchesDateRange(row.paymentDate, historyFilters.daterange, historyFilters.customRange)
+  ), [receiptHistory, historyFilters])
+  const receiptMethods = useMemo(() => [...new Set(receiptHistory.map((row) => row.method))], [receiptHistory])
+  const feeSplitFor = (statementNumber) => {
+    const ledgerRow = getLedger().find((row) => row.statementNumber === statementNumber)
+    if (ledgerRow) return { marketFee: ledgerRow.marketFee, governmentFee: ledgerRow.governmentFee }
+    const historyMonth = monthsFromInvoices(invoices).find((option) => statementNumberFor(option) === statementNumber)
+    if (historyMonth) { const st = computeStatement(historyMonth, invoices, statements, localPurchases); return { marketFee: st.marketFee, governmentFee: st.governmentFee } }
+    return null
+  }
+  const buildReceiptData = (row) => {
+    const split = feeSplitFor(row.statementNumber)
+    return { number: row.number, date: row.paymentDate, trader: { name: currentTrader.name, license: currentTrader.license }, statementNumber: row.statementNumber, method: row.method, referenceLabel: row.method === 'Cheque' ? 'Cheque No.' : 'Transaction Ref', marketFee: split?.marketFee ?? row.amount, governmentFee: split?.governmentFee ?? 0, totalAmount: row.amount, status: row.status }
+  }
+  const downloadReceiptRow = (row) => downloadFeeReceiptPdf({ filename: `${row.number}.pdf`, ...buildReceiptData(row) })
+  const clearHistory = () => setHistoryFilters({ search: '', method: 'All Methods', daterange: 'All Time', customRange: { from: '', to: '' } })
+
   return <section>
-    <Head title="Payments"/>
+    <Head title="Payments & Receipts"/>
     <div className="dashboard-filters"><label>Statement Month<select value={month} onChange={(event) => changeMonth(event.target.value)}>{months.map((option) => <option key={option}>{option}</option>)}</select></label></div>
     <article className="panel">
       <PanelTitle title="Fees Payment" note={`${statement.statementNumber} · Due ${statement.dueDate}`}/>
@@ -550,24 +712,30 @@ export function Payments() {
       </div>}
       {receipt && <div className="lookup-success" style={{ marginTop: '1rem' }}><CheckCircle2 size={18}/><span><strong>Payment Successful</strong><small>Receipt {receipt.number} · {money(receipt.amount)} on {receipt.date} · via {receipt.method}</small></span></div>}
     </article>
-    {receipt && <article className="panel">
-      <PanelTitle title="APMC Payment Receipt" note="Official payment confirmation issued by APMC"/>
-      <div className="pass-grid">
-        <PassItem label="Receipt Number" value={receipt.number}/>
-        <PassItem label="Statement Number" value={statement.statementNumber}/>
-        <PassItem label="Transaction Reference" value={receipt.txnRef}/>
-        <PassItem label="Payment Method" value={receipt.method}/>
-        <PassItem label="Payment Status" value="Successful"/>
-        <PassItem label="Payment Date" value={receipt.date}/>
-        <PassItem label="Amount Paid" value={money(receipt.amount)}/>
-        <PassItem label="Trader" value={`${currentTrader.name} · ${currentTrader.license}`}/>
-      </div>
-      <div className="page-actions" style={{ marginTop: '.5rem' }}>
+    {receiptData && <article className="panel">
+      <FeeReceiptTemplate receipt={receiptData}/>
+      <div className="page-actions" style={{ marginTop: '.9rem' }}>
         <button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print Receipt</button>
-        <button className="button secondary" onClick={downloadReceipt}><Download size={16}/> Download Receipt</button>
+        <button className="button secondary" onClick={downloadReceipt}><Download size={16}/> Download Receipt (PDF)</button>
         <ButtonLink to="/trader/transactions">View Payment History</ButtonLink>
       </div>
     </article>}
+    <article className="panel">
+      <PanelTitle title="Receipt History" note="Every APMC payment receipt issued against your fee payments — self-service or recorded by Accounts."/>
+      <div className="filters extended-filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search receipt or statement number" value={historyFilters.search} onChange={(event) => changeHistory('search', event.target.value)}/></label>
+        <label>Method<select value={historyFilters.method} onChange={(event) => changeHistory('method', event.target.value)}><option>All Methods</option>{receiptMethods.map((mode) => <option key={mode}>{mode}</option>)}</select></label>
+        <DateRangeField value={historyFilters.daterange} onChange={(value) => changeHistory('daterange', value)} custom={historyFilters.customRange} onCustomChange={changeHistoryCustom}/>
+        <label className="filter-actions"><button className="button secondary" onClick={clearHistory}>Clear filters</button></label>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt Number</th><th>Statement Number</th><th>Amount</th><th>Method</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredReceipts.map((row) => <tr key={row.number}><td>{row.number}</td><td>{row.statementNumber}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.paymentDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="View Receipt" onClick={() => setViewingReceipt(row)}><Eye size={15}/></button><button title="Download PDF" onClick={() => downloadReceiptRow(row)}><Download size={15}/></button></td></tr>)}</tbody></table></div>
+      {!filteredReceipts.length && <p className="muted">No receipts found.</p>}
+      <div className="pagination"><span>Showing {filteredReceipts.length} of {receiptHistory.length} receipts</span></div>
+    </article>
+    {viewingReceipt && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewingReceipt(null)}><X size={19}/></button>
+      <FeeReceiptTemplate receipt={buildReceiptData(viewingReceipt)}/>
+      <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><button className="button secondary" onClick={() => downloadReceiptRow(viewingReceipt)}><Download size={16}/> Download PDF</button><button className="button primary" onClick={() => setViewingReceipt(null)}>Close</button></div>
+    </section></div>}
   </section>
 }
 
@@ -616,5 +784,95 @@ export function Notifications() {
         </div>)}
       </div>
     </article>
+  </section>
+}
+
+const unitOptions = ['Kg', 'Bags', 'Boxes']
+const emptyProductForm = () => ({ commodity: '', type: '', unit: unitOptions[0], price: '' })
+
+function exportProductsCsv(rows, filename) {
+  const fields = [['commodity', 'Commodity'], ['type', 'Type'], ['unit', 'Unit'], ['price', 'Price'], ['status', 'Status']]
+  const header = fields.map(([, label]) => label).join(',')
+  const body = rows.map((row) => fields.map(([key]) => `"${String(row[key] ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+  const file = new Blob([`${header}\n${body}`], { type: 'text/csv' })
+  const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = filename; link.click(); URL.revokeObjectURL(link.href)
+}
+
+export function ProductManagement() {
+  const products = useProducts()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All Statuses')
+  const [editing, setEditing] = useState(null)
+  const [form, setForm] = useState(emptyProductForm())
+  const [errors, setErrors] = useState({})
+  const [toast, setToast] = useState('')
+  const filtered = products.filter((row) => `${row.commodity} ${row.type}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'All Statuses' || row.status === statusFilter))
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const openNew = () => { setEditing({ isNew: true }); setForm(emptyProductForm()); setErrors({}) }
+  const openEdit = (row) => { setEditing({ isNew: false, id: row.id }); setForm({ commodity: row.commodity, type: row.type, unit: row.unit, price: String(row.price) }); setErrors({}) }
+  const closeModal = () => setEditing(null)
+  const validate = () => {
+    const next = {}
+    if (!form.commodity.trim()) next.commodity = 'Enter a commodity name.'
+    if (!form.type.trim()) next.type = 'Enter a type / grade.'
+    else if (form.commodity.trim() && isDuplicateProduct(form.commodity, form.type, editing?.isNew ? undefined : editing?.id)) next.type = 'This commodity + type already exists.'
+    if (!form.price || Number(form.price) <= 0) next.price = 'Enter a valid price.'
+    return next
+  }
+  const save = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    if (editing.isNew) { addProduct(form); setToast('Product added successfully.') }
+    else { updateProduct(editing.id, form); setToast('Product updated successfully.') }
+    closeModal()
+  }
+  const toggleStatus = (row) => { const updated = toggleProductStatus(row.id); setToast(`${row.commodity} ${row.type} ${updated.status === 'Active' ? 'activated' : 'deactivated'}.`) }
+  const exportData = () => { exportProductsCsv(filtered, 'product-management.csv'); setToast('Product list exported successfully.') }
+  const triggerImport = () => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.accept = '.csv'
+    input.onchange = (event) => {
+      const file = event.target.files[0]; if (!file) return
+      const reader = new FileReader()
+      reader.onload = () => {
+        const lines = String(reader.result).split(/\r?\n/).filter(Boolean)
+        const dataLines = lines[0]?.toLowerCase().includes('commodity') ? lines.slice(1) : lines
+        const rows = dataLines.map((line) => {
+          const [commodity, type, unit, price, status] = line.split(',').map((cell) => cell.replace(/(^"|"$)/g, '').trim())
+          return { commodity, type, unit, price, status }
+        }).filter((row) => row.commodity && row.type)
+        if (rows.length) { importProducts(rows); setToast(`${rows.length} product(s) imported successfully.`) }
+        else setToast('No valid rows found in the selected file — expected columns: Commodity, Type, Unit, Price, Status.')
+      }
+      reader.readAsText(file)
+    }
+    input.click()
+  }
+  return <section>
+    <Head title="Product Management" description="Your own commodity/type/price catalog — every type carries its own price and feeds the search in Create Invoice.">
+      <button className="button secondary" onClick={triggerImport}><Upload size={16}/> Import</button>
+      <button className="button secondary" onClick={exportData}><Download size={16}/> Export</button>
+      <button className="button primary" onClick={openNew}><Plus size={16}/> Add Product</button>
+    </Head>
+    {toast && <div className="success-banner"><CheckCircle2 size={19}/> {toast}</div>}
+    <article className="panel">
+      <div className="filters">
+        <label className="filter-search"><Search size={17}/><input placeholder="Search commodity or type" value={search} onChange={(event) => setSearch(event.target.value)}/></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Statuses</option><option>Active</option><option>Inactive</option></select></label>
+        <button className="button secondary" onClick={() => { setSearch(''); setStatusFilter('All Statuses') }}>Clear Filters</button>
+      </div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Type</th><th>Unit</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td>{row.commodity}</td><td>{row.type}</td><td>{row.unit}</td><td>{money(row.price)}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Edit" onClick={() => openEdit(row)}>Edit</button><button title={row.status === 'Active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(row)}>{row.status === 'Active' ? <Lock size={15}/> : <Unlock size={15}/>}</button></td></tr>)}</tbody></table></div>
+      <div className="pagination"><span>Showing {filtered.length} of {products.length} products</span></div>
+    </article>
+    {editing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal" style={{ maxWidth: '520px' }}>
+      <button className="modal-close" onClick={closeModal}><X size={19}/></button>
+      <div className="modal-pass-head"><div><p>APMC DIGITAL MANDI · PRODUCT MANAGEMENT</p><h2>{editing.isNew ? 'Add Product' : 'Edit Product'}</h2><span>Each commodity can carry multiple types, each with its own price.</span></div></div>
+      <div className="form-grid" style={{ padding: '1.4rem' }}>
+        <Field label="Commodity *" value={form.commodity} onChange={(value) => update({ commodity: value })} error={errors.commodity} placeholder="Cashew"/>
+        <Field label="Type / Grade *" value={form.type} onChange={(value) => update({ type: value })} error={errors.type} placeholder="W320"/>
+        <Select label="Unit *" value={form.unit} options={unitOptions} onChange={(value) => update({ unit: value })}/>
+        <Field label="Price (per unit) *" type="number" value={form.price} onChange={(value) => update({ price: value })} error={errors.price} placeholder="820"/>
+      </div>
+      <div className="modal-actions"><button className="button secondary" onClick={closeModal}>Cancel</button><button className="button primary" onClick={save}>Save</button></div>
+    </section></div>}
   </section>
 }

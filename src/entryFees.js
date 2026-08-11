@@ -1,12 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
-export const ENTRY_FEE_AMOUNT = 150
-
 let feeSeq = 8804
 let feeRows = [
-  { id: 'GEF-2026-8801', dmt: 'DMT-2026-00481', vehicle: 'MH 43 BK 7812', trader: 'Shree Ganesh Dry Fruits', amount: ENTRY_FEE_AMOUNT, method: 'QR', qrCode: 'GEF-8801-7F3A', date: '05 Aug 2026', time: '09:42 AM', gate: 'GATE-02', operator: 'APMC User' },
-  { id: 'GEF-2026-8802', dmt: 'DMT-2026-00480', vehicle: 'MH 04 AN 5521', trader: 'Vardhman Spices', amount: ENTRY_FEE_AMOUNT, method: 'Cash', qrCode: 'GEF-8802-C19D', date: '05 Aug 2026', time: '09:28 AM', gate: 'GATE-02', operator: 'APMC User' },
-  { id: 'GEF-2026-8803', dmt: 'DMT-2026-00479', vehicle: 'MH 43 CR 8407', trader: 'Mahalaxmi Foods', amount: ENTRY_FEE_AMOUNT, method: 'QR', qrCode: 'GEF-8803-51EE', date: '05 Aug 2026', time: '09:04 AM', gate: 'GATE-02', operator: 'APMC User' },
+  { id: 'GEF-2026-8801', dmt: 'DMT-2026-00481', vehicle: 'MH 43 BK 7812', trader: 'Shree Ganesh Dry Fruits', amount: 150, method: 'QR', qrCode: 'GEF-8801-7F3A', date: '05 Aug 2026', time: '09:42 AM', gate: 'GATE-02', operator: 'APMC User' },
+  { id: 'GEF-2026-8802', dmt: 'DMT-2026-00480', vehicle: 'MH 04 AN 5521', trader: 'Vardhman Spices', amount: 100, method: 'Cash', qrCode: 'GEF-8802-C19D', date: '05 Aug 2026', time: '09:28 AM', gate: 'GATE-02', operator: 'APMC User' },
+  { id: 'GEF-2026-8803', dmt: 'DMT-2026-00479', vehicle: 'MH 43 CR 8407', trader: 'Mahalaxmi Foods', amount: 50, method: 'QR', qrCode: 'GEF-8803-51EE', date: '05 Aug 2026', time: '09:04 AM', gate: 'GATE-02', operator: 'APMC User' },
 ]
 
 const listeners = new Set()

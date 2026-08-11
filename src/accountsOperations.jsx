@@ -1,20 +1,17 @@
 ﻿import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, GitCompare, LayoutDashboard, Printer, Receipt, Search, Send, Users, X } from 'lucide-react'
-import { useGoodsMovementSummary } from './goodsMovement'
+import { Banknote, Bell, BookOpen, CalendarCheck, CheckCircle2, Download, Eye, FileText, LayoutDashboard, Printer, Receipt, Search, Send, X } from 'lucide-react'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
 import { translateLabel } from './i18n'
-import { useLocalPurchases } from './localPurchases'
-import { useReconciliationChain, useCommodityReconciliationChain } from './reconciliationChain'
+import { downloadDocumentPdf, downloadFeeReceiptPdf } from './pdfExport'
+import { FeeReceiptTemplate } from './feeReceiptTemplate'
 
 export const accountsOperationsNav = [
   { label: 'Dashboard', path: '/accounts/dashboard', icon: LayoutDashboard },
   { label: 'Fee Ledger', path: '/accounts/fee-ledger', icon: BookOpen },
-  { label: 'Record External Payment', path: '/accounts/manual-payment', icon: Banknote },
-  { label: 'Reconciliation Dashboard', path: '/accounts/reconciliation', icon: GitCompare },
+  { label: 'Counter Payment Collection', path: '/accounts/manual-payment', icon: Banknote },
   { label: 'Receipt Management', path: '/accounts/receipts', icon: Receipt },
-  { label: 'Trader Master', path: '/accounts/trader-master', icon: Users },
   { label: 'Monthly Closing Report', path: '/accounts/monthly-closing', icon: CalendarCheck },
   { label: 'Notifications', path: '/accounts/notifications', icon: Bell },
 ]
@@ -25,7 +22,7 @@ const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', cur
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const todayLabel = () => new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 
-const traderMaster = [
+export const traderMaster = [
   { name: 'Shree Ganesh Dry Fruits', license: 'APMC/DF/2018/214', shopNumber: 'Shop A-124', gstin: '27AAECS1234F1Z5', mobile: '98765 43210', address: 'Gala 12, APMC Dry Fruit Market, Vashi', category: 'Licensed Trader · Dry Fruits', status: 'Active' },
   { name: 'Vardhman Spices', license: 'APMC/SP/2020/088', shopNumber: 'Shop B-018', gstin: '27AABCV5678G1Z2', mobile: '98221 44567', address: 'Gala 5, APMC Spices Market, Vashi', category: 'Licensed Trader · Spices', status: 'Active' },
   { name: 'Mahalaxmi Foods', license: 'APMC/DF/2015/097', shopNumber: 'Shop C-032', gstin: '27AACFM9012H1Z8', mobile: '90210 33218', address: 'Gala 8, APMC Dry Fruit Market, Vashi', category: 'Licensed Trader · Dry Fruits', status: 'Active' },
@@ -61,6 +58,7 @@ const paymentListeners = new Set()
 function paymentNotify() { paymentListeners.forEach((fn) => fn()) }
 function paymentSubscribe(fn) { paymentListeners.add(fn); return () => paymentListeners.delete(fn) }
 function getPayments() { return paymentRows }
+export { getPayments }
 function usePayments() { return useSyncExternalStore(paymentSubscribe, getPayments) }
 function addPayment(row) { paymentRows = [row, ...paymentRows]; paymentNotify() }
 function nextPaymentId() { return `PM-${paymentSeq++}` }
@@ -79,6 +77,7 @@ function getReceipts() { return receiptRows }
 function useReceipts() { return useSyncExternalStore(receiptSubscribe, getReceipts) }
 function addReceipt(row) { receiptRows = [row, ...receiptRows]; receiptNotify() }
 function nextReceiptNo() { return `RCPT-2026-${receiptSeq++}` }
+export { useReceipts, addReceipt, nextReceiptNo }
 
 let auditSeq = 9
 let auditRows = [
@@ -243,16 +242,19 @@ export function AccountsDashboard() {
       <article className="panel"><PanelTitle title="Recent Activity" note="Payments, receipts, external payment entries and closing updates"/><div className="timeline">{activity.slice(0, 6).map((row) => <div key={row.id}><i className={`dot ${row.type === 'Payment Received' ? 'green' : row.type === 'External Payment Recorded' ? 'amber' : 'blue'}`}/><strong>{row.type} · {row.detail}</strong><span>{row.date} · {row.time}</span></div>)}</div></article>
       <article className="panel"><PanelTitle title="Quick actions" note="Common financial tasks"/><div className="quick-actions">
         <ButtonLink primary to="/accounts/fee-ledger"><BookOpen size={17}/> Open Fee Ledger</ButtonLink>
-        <ButtonLink to="/accounts/manual-payment"><Banknote size={17}/> Record External Payment</ButtonLink>
+        <ButtonLink to="/accounts/manual-payment"><Banknote size={17}/> Counter Payment Collection</ButtonLink>
         <ButtonLink to="/accounts/monthly-closing"><CalendarCheck size={17}/> Open Monthly Closing Report</ButtonLink>
       </div></article>
     </div>
   </section>
 }
 
+function referenceLabelForMethod(method) { return method === 'Cheque' ? 'Cheque No.' : method === 'ICICI QR' ? 'Transaction Ref' : 'Transaction Ref / UTR' }
+
 export function FeeLedger() {
   const ledger = useLedger()
   const receipts = useReceipts()
+  const payments = usePayments()
   const navigate = useNavigate()
   const [statementView, setStatementView] = useState(null)
   const [ledgerView, setLedgerView] = useState(null)
@@ -261,28 +263,41 @@ export function FeeLedger() {
   const [status, setStatus] = useState('All Statuses')
   const [dateRange, setDateRange] = useState('All Time')
   const [customRange, setCustomRange] = useState({ from: '', to: '' })
-  const downloadReceipt = (row) => { const receipt = receipts.find((item) => item.statementNumber === row.statementNumber); if (!receipt) return; const file = new Blob([`${receipt.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(receipt.amount)}\nMethod: ${receipt.method}\nDate: ${receipt.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${receipt.number}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const downloadReceipt = (row) => {
+    const receipt = receipts.find((item) => item.statementNumber === row.statementNumber)
+    if (!receipt) return
+    const payment = payments.find((item) => item.statementNumber === row.statementNumber)
+    downloadFeeReceiptPdf({ filename: `${receipt.number}.pdf`, number: receipt.number, date: receipt.paymentDate, trader: { name: row.trader, license: row.license }, statementNumber: row.statementNumber, method: receipt.method, bankName: payment?.bankName, reference: payment?.reference, referenceLabel: referenceLabelForMethod(receipt.method), marketFee: row.marketFee, governmentFee: row.governmentFee, totalAmount: receipt.amount, status: receipt.status })
+  }
   const disabledStyle = { opacity: .35, cursor: 'not-allowed' }
-  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(trader.toLowerCase()) && (status === 'All Statuses' || row.paymentStatus === status) && matchesDateRange(row.paymentDate, dateRange, customRange))
+  const onlineCount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').length
+  const offlineCount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').length
+  const onlineAmount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').reduce((sum, row) => sum + row.amount, 0)
+  const offlineAmount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').reduce((sum, row) => sum + row.amount, 0)
+  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(trader.toLowerCase()) && (status === 'All Statuses' || reconciliationStatus(row) === status) && matchesDateRange(row.paymentDate, dateRange, customRange))
   const clear = () => { setMarket('All Markets'); setTrader(''); setStatus('All Statuses'); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }
   return <section>
-    <Head title="Fee Ledger" description="Single source of truth for every trader's financial status."/>
+    <Head title="Fee Ledger" description="Single source of truth for every trader's financial status — fees generated, fees received and reconciliation, all in one place."/>
+    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+      <Kpi label="Online Payments Reconciled" value={String(onlineCount).padStart(2, '0')} note={money(onlineAmount)}/>
+      <Kpi label="Offline Payments Reconciled" value={String(offlineCount).padStart(2, '0')} note={money(offlineAmount)}/>
+    </div>
     <article className="panel">
       <div className="filters">
         <label>Market<select value={market} onChange={(event) => setMarket(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
         <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={trader} onChange={(event) => setTrader(event.target.value)}/></label>
-        <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>All Statuses</option><option>Pending</option><option>Partial</option><option>Paid</option></select></label>
+        <label>Reconciliation Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option>All Statuses</option><option>Pending</option><option>Short Payment</option><option>Over Payment</option><option>Matched</option></select></label>
         <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
         <label className="filter-actions"><button className="button secondary" onClick={clear}>Clear Filters</button></label>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Fee-Applicable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Outstanding Amount</th><th>Payment Date</th><th>Payment Status</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => {
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>License Number</th><th>Gross Sales</th><th>Local Purchase</th><th>Net Fee-Applicable Sales</th><th>APMC Market Fee (0.75%)</th><th>Government Fee (0.50%)</th><th>Total Payable</th><th>Amount Paid</th><th>Difference</th><th>Payment Date</th><th>Reconciliation Status</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => {
         const hasReceipt = receipts.some((item) => item.statementNumber === row.statementNumber)
-        const canRecordPayment = row.paymentStatus === 'Pending' || row.paymentStatus === 'Partial'
-        return <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.outstanding)}</td><td>{row.paymentDate || '—'}</td><td><Status>{row.paymentStatus}</Status></td><td className="table-actions">
+        const canRecordPayment = row.outstanding > 0
+        return <tr key={row.statementNumber}><td>{row.trader}</td><td>{row.license}</td><td>{money(row.grossSales)}</td><td>{money(row.localPurchase)}</td><td>{money(row.netSales)}</td><td>{money(row.marketFee)}</td><td>{money(row.governmentFee)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td>{row.paymentDate || '—'}</td><td><Status>{reconciliationStatus(row)}</Status></td><td className="table-actions">
           <button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button>
           <button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button>
           <button title="Download Receipt" disabled={!hasReceipt} style={hasReceipt ? undefined : disabledStyle} onClick={() => hasReceipt && downloadReceipt(row)}><Download size={15}/></button>
-          <button title="Record External Payment" disabled={!canRecordPayment} style={canRecordPayment ? undefined : disabledStyle} onClick={() => canRecordPayment && navigate(`/accounts/manual-payment?trader=${encodeURIComponent(row.trader)}&statement=${encodeURIComponent(row.statementNumber)}`)}><Banknote size={15}/></button>
+          <button title="Counter Payment Collection" disabled={!canRecordPayment} style={canRecordPayment ? undefined : disabledStyle} onClick={() => canRecordPayment && navigate(`/accounts/manual-payment?trader=${encodeURIComponent(row.trader)}&statement=${encodeURIComponent(row.statementNumber)}`)}><Banknote size={15}/></button>
         </td></tr>
       })}</tbody></table></div>
     </article>
@@ -345,7 +360,7 @@ export function ManualPaymentEntry() {
   }
   const reset = () => { setAmount(''); setBankName(''); setReference(''); setPaymentDate(todayKey()); setRemarks(''); setErrors({}) }
   return <section>
-    <Head title="Record External Payment" description="Record payments that have already been completed outside the ICICI QR payment flow (NEFT, RTGS, IMPS, Cheque or Offline Bank Transfer). This screen is only used to record verified external payments into the APMC ledger. It does not collect payments."/>
+    <Head title="Counter Payment Collection" description="Used by the cashier to record fee payments collected in person — cash, cheque or bank transfer (NEFT, RTGS, IMPS) — outside the trader's own ICICI QR payment flow. Every entry here is verified and posted straight to the APMC ledger."/>
     <section className="ops-section">
       <div className="form-grid">
         {payable.length === 0 && <div style={{ gridColumn: '1 / -1' }}><p className="muted">No traders currently have an outstanding balance.</p></div>}
@@ -364,7 +379,7 @@ export function ManualPaymentEntry() {
         {selected && <Field label="Outstanding Amount (auto populated)" value={money(selected.outstanding)} readOnly full/>}
         <Field label="Payment Amount *" type="number" value={amount} onChange={setAmount} error={errors.amount} placeholder="10400"/>
         <Select label="Payment Mode *" value={mode} options={paymentModes} onChange={setMode}/>
-        <Field label="Bank Name *" value={bankName} onChange={setBankName} error={errors.bankName} placeholder="HDFC Bank"/>
+        <Field label="Bank Name *" value={bankName} onChange={setBankName} error={errors.bankName} placeholder="ICICI Bank"/>
         <Field label="Transaction Reference / UTR *" value={reference} onChange={setReference} error={errors.reference} placeholder="NEFT-VS-08061140"/>
         <Field label="Payment Date *" type="date" value={paymentDate} onChange={setPaymentDate} error={errors.paymentDate}/>
         <label className="field" style={{ gridColumn: '1 / -1' }}><span>Remarks (optional)</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add any observation"/></label>
@@ -383,79 +398,21 @@ export function ManualPaymentEntry() {
   </section>
 }
 
-export function ReconciliationDashboard() {
-  const ledger = useLedger()
-  const payments = usePayments()
-  const goodsMovement = useGoodsMovementSummary()
-  const localPurchases = useLocalPurchases()
-  const chain = useReconciliationChain(ledger)
-  const commodityChain = useCommodityReconciliationChain()
-  const [commodityFilter, setCommodityFilter] = useState('')
-  const [statementView, setStatementView] = useState(null)
-  const [ledgerView, setLedgerView] = useState(null)
-  const [marketFilter, setMarketFilter] = useState('All Markets')
-  const [traderFilter, setTraderFilter] = useState('')
-  const [dateRange, setDateRange] = useState('All Time')
-  const [customRange, setCustomRange] = useState({ from: '', to: '' })
-  const onlineCount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').length
-  const offlineCount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').length
-  const onlineAmount = payments.filter((row) => row.method === 'ICICI QR' || row.method === 'NEFT' || row.method === 'RTGS' || row.method === 'IMPS').reduce((sum, row) => sum + row.amount, 0)
-  const offlineAmount = payments.filter((row) => row.method === 'Cheque' || row.method === 'Offline Bank Transfer').reduce((sum, row) => sum + row.amount, 0)
-  const filteredLedger = ledger.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase()) && matchesDateRange(row.paymentDate, dateRange, customRange))
-  return <section>
-    <Head title="Reconciliation Dashboard" description="Financial comparison between fees generated and fees received, across online and offline payments."/>
-    <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-      <Kpi label="Online Payments Reconciled" value={String(onlineCount).padStart(2, '0')} note={money(onlineAmount)}/>
-      <Kpi label="Offline Payments Reconciled" value={String(offlineCount).padStart(2, '0')} note={money(offlineAmount)}/>
-      <Kpi label="Total Local Purchase Declared" value={money(ledger.reduce((sum, row) => sum + row.localPurchase, 0))} note="Across all traders this month"/>
-      <Kpi label="Traders with Local Purchase" value={String(ledger.filter((row) => row.localPurchase > 0).length).padStart(2, '0')} note="Deduction applied before fee calculation"/>
-    </div>
-    <article className="panel">
-      <PanelTitle title="Fees Reconciliation" note="Fees generated vs fees actually received, by trader"/>
-      <div className="filters">
-        <label>Market<select value={marketFilter} onChange={(event) => setMarketFilter(event.target.value)}>{marketOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
-        <label className="filter-search"><Search size={17}/><input placeholder="Search trader" value={traderFilter} onChange={(event) => setTraderFilter(event.target.value)}/></label>
-        <DateRangeField value={dateRange} onChange={setDateRange} custom={customRange} onCustomChange={(key, value) => setCustomRange((current) => ({ ...current, [key]: value }))}/>
-        <label className="filter-actions"><button className="button secondary" onClick={() => { setMarketFilter('All Markets'); setTraderFilter(''); setDateRange('All Time'); setCustomRange({ from: '', to: '' }) }}>Clear Filters</button></label>
-      </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Gross Sales</th><th>Fees Generated</th><th>Fees Received</th><th>Difference</th><th>Status</th><th>Last Payment Date</th><th>Actions</th></tr></thead><tbody>{filteredLedger.map((row) => <tr key={row.statementNumber}><td>{row.trader}</td><td>{money(row.grossSales)}</td><td>{money(row.totalPayable)}</td><td>{money(row.amountPaid)}</td><td>{money(row.totalPayable - row.amountPaid)}</td><td><Status>{reconciliationStatus(row)}</Status></td><td>{row.paymentDate || '—'}</td><td className="table-actions"><button title="View Ledger" onClick={() => setLedgerView(row.statementNumber)}><Eye size={15}/></button><button title="View Statement" onClick={() => setStatementView(row.statementNumber)}><FileText size={15}/></button></td></tr>)}</tbody></table></div>
-    </article>
-    <article className="panel">
-      <PanelTitle title="Local Purchase Reconciliation" note="Local purchase entries recorded by traders, cross-checked against the selected seller trader's own market activity"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Bill Number</th><th>Trader</th><th>Purchased From</th><th>Amount</th><th>Month</th><th>Verification</th></tr></thead><tbody>{localPurchases.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.id}><td>{row.billNumber}</td><td>{row.trader}</td><td>{row.vendor}</td><td>{money(row.amount)}</td><td>{row.monthKey}</td><td><Status>{row.verified === false ? 'Unverified' : row.verified === true ? 'Verified' : '—'}</Status></td></tr>)}</tbody></table></div>
-      {!localPurchases.length && <p className="muted">No local purchase entries recorded yet.</p>}
-    </article>
-    <article className="panel">
-      <PanelTitle title="Goods Movement Reconciliation" note="Goods entering the market (Entry Gate) vs goods sold and exited (Exit Gate), by trader"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>Entries</th><th>Entry Weight</th><th>Exits</th><th>Exit Quantity</th><th>Status</th></tr></thead><tbody>{goodsMovement.map((row) => <tr key={row.trader}><td>{row.trader}</td><td>{row.entryCount}</td><td>{row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount}</td><td>{row.exitQuantity.toLocaleString('en-IN')}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
-    </article>
-    <article className="panel">
-      <PanelTitle title="5-Point Market Reconciliation" note="Entry of Goods → Sale of Goods → Fees Calculation → Total Sale → Payment Received, joined per trader with any gaps highlighted"/>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader</th><th>1. Entry of Goods</th><th>2. Sale of Goods</th><th>3. Total Sale</th><th>4. Fees Calculated</th><th>5. Payment Received</th><th>Status</th></tr></thead><tbody>{chain.filter((row) => row.trader.toLowerCase().includes(traderFilter.toLowerCase())).map((row) => <tr key={row.trader} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.trader}</td><td>{row.entryCount} entries · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td>{money(row.totalPaid)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
-      {chain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{chain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.trader}><AlertTriangle size={18}/><span><strong>{row.trader}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
-    </article>
-    <article className="panel">
-      <PanelTitle title="Reconciliation by Commodity" note="The same 5-point chain broken down by commodity across the whole market, so a gap can be traced to what was actually traded"/>
-      <div className="filters">
-        <label className="filter-search"><Search size={17}/><input placeholder="Search commodity" value={commodityFilter} onChange={(event) => setCommodityFilter(event.target.value)}/></label>
-        <label className="filter-actions"><button className="button secondary" onClick={() => setCommodityFilter('')}>Clear Filters</button></label>
-      </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Commodity</th><th>Entry of Goods</th><th>Exit of Goods</th><th>Invoices</th><th>Total Sale</th><th>Fees Calculated (1.25%)</th><th>Status</th></tr></thead><tbody>{commodityChain.filter((row) => row.commodity.toLowerCase().includes(commodityFilter.toLowerCase())).map((row) => <tr key={row.commodity} style={row.gaps.length ? { background: '#fff5df' } : undefined}><td>{row.commodity}</td><td>{row.entryCount} lines · {row.entryWeight.toLocaleString('en-IN')} kg</td><td>{row.exitCount} exits · {row.exitQuantity.toLocaleString('en-IN')} units</td><td>{row.saleCount}</td><td>{money(row.totalSale)}</td><td>{money(row.totalFees)}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
-      {!commodityChain.length && <p className="muted">No commodity movement or sales recorded yet.</p>}
-      {commodityChain.some((row) => row.gaps.length > 0) && <div style={{ marginTop: '.9rem', display: 'grid', gap: '.5rem' }}>{commodityChain.filter((row) => row.gaps.length).map((row) => <div className="alert warning" key={row.commodity}><AlertTriangle size={18}/><span><strong>{row.commodity}:</strong> {row.gaps.join(' · ')}</span></div>)}</div>}
-    </article>
-    {statementView && <StatementModal statementNumber={statementView} close={() => setStatementView(null)}/>}
-    {ledgerView && <LedgerDetailModal statementNumber={ledgerView} close={() => setLedgerView(null)}/>}
-  </section>
-}
-
 export function ReceiptManagement() {
   const receipts = useReceipts()
+  const payments = usePayments()
   const [filters, setFilters] = useState({ search: '', method: 'All Methods', status: 'All Statuses' })
   const [resent, setResent] = useState(null)
+  const [viewing, setViewing] = useState(null)
   const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
   const filtered = useMemo(() => receipts.filter((row) => `${row.number} ${row.trader} ${row.statementNumber}`.toLowerCase().includes(filters.search.toLowerCase()) && (filters.method === 'All Methods' || row.method === filters.method) && (filters.status === 'All Statuses' || row.status === filters.status)), [receipts, filters])
-  const download = (row) => { const file = new Blob([`${row.number}\n${row.trader}\n${row.statementNumber}\nAmount: ${money(row.amount)}\nMethod: ${row.method}\nDate: ${row.paymentDate}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `${row.number}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const buildReceiptData = (row) => {
+    const ledgerRow = ledgerFor(row.statementNumber)
+    const payment = payments.find((item) => item.statementNumber === row.statementNumber)
+    const traderRecord = traderMaster.find((item) => item.name === row.trader)
+    return { number: row.number, date: row.paymentDate, trader: { name: row.trader, license: traderRecord?.license }, statementNumber: row.statementNumber, method: row.method, bankName: payment?.bankName, reference: payment?.reference, referenceLabel: referenceLabelForMethod(row.method), marketFee: ledgerRow?.marketFee ?? row.amount, governmentFee: ledgerRow?.governmentFee ?? 0, totalAmount: row.amount, status: row.status }
+  }
+  const download = (row) => downloadFeeReceiptPdf({ filename: `${row.number}.pdf`, ...buildReceiptData(row) })
   const resend = (row) => { setResent(row.number); pushActivity('Receipt Generated', `${row.number} re-sent to ${row.trader}`) }
   const clear = () => setFilters({ search: '', method: 'All Methods', status: 'All Statuses' })
   return <section>
@@ -468,23 +425,16 @@ export function ReceiptManagement() {
         <label>Status<select value={filters.status} onChange={(event) => change('status', event.target.value)}><option>All Statuses</option><option>Generated</option></select></label>
         <button className="button secondary" onClick={clear}>Clear filters</button>
       </div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt Number</th><th>Trader</th><th>Statement Number</th><th>Payment Amount</th><th>Payment Method</th><th>Payment Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.number}><td>{row.number}</td><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.paymentDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="Print" onClick={() => window.print()}><Printer size={15}/></button><button title="Download" onClick={() => download(row)}><Download size={15}/></button><button title="Re-send Receipt" onClick={() => resend(row)}><Send size={15}/></button></td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Receipt Number</th><th>Trader</th><th>Statement Number</th><th>Payment Amount</th><th>Payment Method</th><th>Payment Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.number}><td>{row.number}</td><td>{row.trader}</td><td>{row.statementNumber}</td><td>{money(row.amount)}</td><td>{row.method}</td><td>{row.paymentDate}</td><td><Status>{row.status}</Status></td><td className="table-actions"><button title="View Receipt" onClick={() => setViewing(row)}><Eye size={15}/></button><button title="Download PDF" onClick={() => download(row)}><Download size={15}/></button><button title="Re-send Receipt" onClick={() => resend(row)}><Send size={15}/></button></td></tr>)}</tbody></table></div>
       <div className="pagination"><span>Showing {filtered.length} of {receipts.length} receipts</span><div><button disabled>‹</button><button className="current">1</button><button disabled>›</button></div></div>
+      {viewing && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal"><button className="modal-close" onClick={() => setViewing(null)}><X size={19}/></button>
+        <FeeReceiptTemplate receipt={buildReceiptData(viewing)}/>
+        <div className="modal-actions"><button className="button secondary" onClick={() => window.print()}><Printer size={16}/> Print</button><button className="button secondary" onClick={() => download(viewing)}><Download size={16}/> Download PDF</button><button className="button primary" onClick={() => setViewing(null)}>Close</button></div>
+      </section></div>}
     </article>
   </section>
 }
 
-export function TraderMasterView() {
-  const [search, setSearch] = useState('')
-  const filtered = traderMaster.filter((row) => `${row.name} ${row.license} ${row.gstin}`.toLowerCase().includes(search.toLowerCase()))
-  return <section>
-    <Head title="Trader Master" description="Read-only trader reference used for verification during reconciliation."/>
-    <article className="panel">
-      <div className="filters"><label className="filter-search"><Search size={17}/><input placeholder="Search trader, license or GSTIN" value={search} onChange={(event) => setSearch(event.target.value)}/></label></div>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Trader Name</th><th>License Number</th><th>Shop Number</th><th>GSTIN</th><th>Mobile</th><th>Shop Address</th><th>Trader Category</th><th>Status</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.name}><td>{row.name}</td><td>{row.license}</td><td>{row.shopNumber}</td><td>{row.gstin}</td><td>{row.mobile}</td><td>{row.address}</td><td>{row.category}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
-    </article>
-  </section>
-}
 
 const commodityCollection = [
   { commodity: 'Cashew W320', sales: 508400, fee: 6355 },
@@ -507,9 +457,9 @@ export function MonthlyClosingReport() {
   const outstandingCollection = rows.reduce((sum, row) => sum + row.outstanding, 0)
   const manualPayments = rows.length
   const pendingReconciliation = rows.filter((row) => reconciliationStatus(row) !== 'Matched').length
-  const exportFile = () => { const file = new Blob([`APMC Digital Mandi - Monthly Closing Report\n${month}\nTotal Gross Sales: ${money(totalGross)}\nTotal Fees Generated: ${money(totalGenerated)}\nAPMC Market Fee Collection: ${money(marketFeeCollected)}\nGovernment Fee Collection: ${money(governmentFeeCollected)}\nTotal Collection: ${money(totalCollection)}\nOutstanding Collection: ${money(outstandingCollection)}`], { type: 'text/plain' }); const link = document.createElement('a'); link.href = URL.createObjectURL(file); link.download = `Monthly-Closing-${month.replace(' ', '-')}.txt`; link.click(); URL.revokeObjectURL(link.href) }
+  const exportFile = () => downloadDocumentPdf({ filename: `Monthly-Closing-${month.replace(' ', '-')}.pdf`, eyebrow: 'APMC Digital Mandi · Monthly Closing Report', title: month, rows: [['Total Gross Sales', money(totalGross)], ['Total Fees Generated', money(totalGenerated)], ['APMC Market Fee Collection', money(marketFeeCollected)], ['Government Fee Collection', money(governmentFeeCollected)], ['Total Collection', money(totalCollection)], ['Outstanding Collection', money(outstandingCollection)]] })
   return <section>
-    <Head title="Monthly Closing Report"><button className="button secondary" onClick={exportFile}><Download size={16}/> Export Report</button></Head>
+    <Head title="Monthly Closing Report"><button className="button secondary" onClick={exportFile}><Download size={16}/> Export PDF</button></Head>
     <div className="dashboard-filters"><label>Month<select value={month} onChange={(event) => setMonth(event.target.value)}>{months.map((option) => <option key={option}>{option}</option>)}</select></label></div>
     <div className="ops-kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
       <Kpi label="Total Gross Sales" value={money(totalGross)} note="All traders this month"/>
