@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Bell, Camera, CheckCircle2, Download, Eye, FileText, History, Info, IndianRupee, LayoutDashboard, Plus, Printer, QrCode, Search, Trash2, Truck, Upload, X } from 'lucide-react'
 import { addEntryFee, generateQrCode, nextEntryFeeId, useEntryFees } from './entryFees'
 import { feeForVehicleType, useActiveVehicleTypes } from './vehicleMaster'
+import { findIntimationByVehicle, markIntimationArrived } from './entryIntimations'
 import { downloadDocumentPdf } from './pdfExport'
 import { DateRangeField, marketOptions, matchesDateRange } from './filters'
 import { useApp } from './state'
@@ -123,20 +124,39 @@ export function NewEntry() {
   const now = useMemo(() => new Date(), [])
   const arrivalDate = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
   const arrivalTime = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
-  const [vehicle, setVehicle] = useState(draft?.vehicle || 'MH 43 BK 7812')
+  const [vehicle, setVehicle] = useState(draft?.vehicle || '')
   const activeVehicleTypes = useActiveVehicleTypes()
   const vehicleTypeOptions = activeVehicleTypes.length ? activeVehicleTypes.map((row) => row.type) : fallbackVehicleTypeOptions
   const [vehicleType, setVehicleType] = useState(draft?.vehicleType || vehicleTypeOptions[1] || vehicleTypeOptions[0])
   const entryFee = feeForVehicleType(vehicleType)
-  const [driverName, setDriverName] = useState(draft?.driverName || 'Ramesh Patil')
-  const [driverMobile, setDriverMobile] = useState(draft?.driverMobile || '98765 43210')
-  const [fromPlace, setFromPlace] = useState(draft?.fromPlace || 'Nashik, Maharashtra')
-  const [transportMemo, setTransportMemo] = useState(draft?.transportMemo || 'TM-45872')
-  const [selectedTrader, setSelectedTrader] = useState(draft?.selectedTrader || traders.find((t) => t.name === 'Shree Ganesh Dry Fruits'))
-  const defaultCommodity = commodities.find((c) => c.name === 'Cashew W320')
-  const [lines, setLines] = useState(draft?.lines?.length ? draft.lines : [{ id: uid(), query: defaultCommodity.name, commodity: defaultCommodity, bags: 48, weightPerBag: 25, rate: defaultCommodity.rate }])
+  const [driverName, setDriverName] = useState(draft?.driverName || '')
+  const [driverMobile, setDriverMobile] = useState(draft?.driverMobile || '')
+  const [fromPlace, setFromPlace] = useState(draft?.fromPlace || '')
+  const [transportMemo, setTransportMemo] = useState(draft?.transportMemo || '')
+  const [selectedTrader, setSelectedTrader] = useState(draft?.selectedTrader || null)
+  const [lines, setLines] = useState(draft?.lines?.length ? draft.lines : [{ id: uid(), query: '', commodity: null, bags: '', weightPerBag: '', rate: '' }])
   const [document, setDocument] = useState(draft?.document || null)
-  const [remarks, setRemarks] = useState(draft?.remarks || 'Stock received in good condition.')
+  const [remarks, setRemarks] = useState(draft?.remarks || '')
+  const [vehicleMatchStatus, setVehicleMatchStatus] = useState(null)
+  const recentEntries = useEntryRows()
+  const recentTraders = useMemo(() => {
+    const seen = new Set(); const list = []
+    for (const row of recentEntries) { if (row.trader && row.trader !== '—' && !seen.has(row.trader)) { seen.add(row.trader); list.push(row.trader) } if (list.length >= 4) break }
+    return list.map((name) => traders.find((t) => t.name === name)).filter(Boolean)
+  }, [recentEntries])
+  const applyExpectedArrival = (match) => {
+    setVehicleType(match.vehicleType); setDriverName(match.driverName); setDriverMobile(match.driverMobile); setFromPlace(match.fromPlace); setTransportMemo(match.memo)
+    setSelectedTrader(traders.find((t) => t.name === match.trader) || null)
+    setLines(match.items.map((line) => { const commodity = commodities.find((c) => c.name === line.commodity); return { id: uid(), query: commodity ? `${commodity.code} · ${commodity.name}` : line.commodity, commodity: commodity || null, bags: line.bags, weightPerBag: line.weightPerBag, rate: commodity?.rate || '' } }))
+    markIntimationArrived(match.memo)
+    setFeePaid(false); setEntryFeeRecord(null); setVehicleMatchStatus('matched'); setErrors({})
+  }
+  const attemptVehicleLookup = () => {
+    if (!vehicle.trim()) { setVehicleMatchStatus(null); return }
+    const match = findIntimationByVehicle(vehicle)
+    if (match) applyExpectedArrival(match)
+    else setVehicleMatchStatus('not-found')
+  }
   const [errors, setErrors] = useState({})
   const [showPass, setShowPass] = useState(false)
   const [draftSavedId, setDraftSavedId] = useState(draft?.id || null)
@@ -181,29 +201,56 @@ export function NewEntry() {
     setNewIds(ids)
     setShowPass(true)
   }
-  return <section><PageHead title="New Entry" description="Fast truck processing · use Tab or Enter to move through the entry sequence."><ButtonLink to="/entry-gate/logs">Entry Logs</ButtonLink></PageHead>{draft && <div className="success-banner"><CheckCircle2 size={19}/> Resuming draft saved {draft.savedAt}.</div>}<div className="new-entry-layout"><div className="entry-workspace"><section className="ops-section"><h2>1. Vehicle & Driver</h2><div className="ops-fields"><Field label="Vehicle Number *" value={vehicle} onChange={(value) => setVehicle(formatVehicleNumber(value))} placeholder="MH 12 AB 1234" error={errors.vehicle}/><Field label="Vehicle Type *" select value={vehicleType} options={vehicleTypeOptions} onChange={(value) => { setVehicleType(value); setFeePaid(false); setEntryFeeRecord(null) }}/><Field label="Driver Name *" value={driverName} onChange={setDriverName} placeholder="Driver's full name"/><Field label="Driver Mobile *" value={driverMobile} onChange={setDriverMobile} placeholder="98765 43210"/><Field label="From Place *" value={fromPlace} onChange={setFromPlace} placeholder="City, State"/><Field label="Transport Memo No." value={transportMemo} onChange={setTransportMemo} placeholder="TM-45872"/></div></section><section className="ops-section"><h2>2. Trader Information</h2><TraderAutocomplete selected={selectedTrader} onSelect={setSelectedTrader} error={errors.trader}/>{selectedTrader && <div className="trader-fields"><ReadField label="Shop Name" value={selectedTrader.shop}/><ReadField label="Shop Code" value={selectedTrader.shopCode}/><ReadField label="License Number" value={selectedTrader.license}/><ReadField label="Trader Category" value={selectedTrader.category}/><ReadField label="Market" value={selectedTrader.market}/><ReadField label="Status" value={selectedTrader.status}/></div>}</section><section className="ops-section compact-arrival"><h2>3. Arrival Information</h2><div className="ops-fields"><ReadField label="Arrival Date" value={arrivalDate}/><ReadField label="Arrival Time" value={arrivalTime}/><ReadField label="Assigned Gate" value={pass.gate}/><ReadField label="Assigned Operator" value={pass.operator}/></div></section><section className="ops-section commodities"><div className="section-head"><div><h2>4. Commodity Information</h2><p>Search a commodity or type a new one. Bags × Weight Per Bag × Rate calculates the amount.</p></div><button className="button secondary" type="button" onClick={addLine}><Plus size={16}/> Add line</button></div>{errors.commodity && <p className="field-error">{errors.commodity}</p>}<div className="fast-commodity-lines">{lines.map((line, index) => <div className="fast-commodity-line" key={line.id}><strong>{index + 1}</strong><CommodityAutocomplete value={line.query} onPick={(commodity) => updateLine(line.id, { commodity, query: `${commodity.code} · ${commodity.name}`, rate: commodity.rate || line.rate })}/><Field label="Bags *" type="number" value={line.bags} onChange={(value) => updateLine(line.id, { bags: value })}/><Field label="Weight / Bag (kg) *" type="number" value={line.weightPerBag} onChange={(value) => updateLine(line.id, { weightPerBag: value })}/><Field label="Rate (₹) *" type="number" value={line.rate} onChange={(value) => updateLine(line.id, { rate: value })}/><ReadField label="Total Weight" value={`${(Number(line.bags || 0) * Number(line.weightPerBag || 0)).toLocaleString('en-IN')} kg`}/><ReadField label="Amount" value={money(Number(line.bags || 0) * Number(line.weightPerBag || 0) * Number(line.rate || 0))}/><ReadField label="Estimated Value" value={money(Number(line.bags || 0) * Number(line.weightPerBag || 0) * Number(line.commodity?.rate || 0))}/><button className="line-delete" type="button" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}><X size={16}/></button></div>)}</div></section><section className="ops-section upload-remarks"><DocumentControl document={document} setDocument={setDocument}/><label className="field"><span>5. Remarks</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)}/></label></section>
-    <section className="ops-section fee-gate-section">
-      <div className="scan-gate-head">
-        <h2><IndianRupee size={18}/> 6. Goods Entry Fee</h2>
-        <p>Collect ₹{entryFee} from the truck driver ({vehicleType} rate) — Cash or QR — before the Goods Entry Receipt can be generated.</p>
+  return <section><PageHead title="New Entry" description="Enter the vehicle number and press Enter — if the trader filed an advance intimation, the rest of the form fills in automatically."><ButtonLink to="/entry-gate/logs">Entry Logs</ButtonLink></PageHead>{draft && <div className="success-banner"><CheckCircle2 size={19}/> Resuming draft saved {draft.savedAt}.</div>}
+    <div className="ops-system"><span><strong>Arrival:</strong> {arrivalDate}, {arrivalTime}</span><span><strong>Gate:</strong> {pass.gate}</span><span><strong>Operator:</strong> {pass.operator}</span><em>Auto-assigned</em></div>
+    <div className="entry-compact-grid">
+      <section className="ops-section compact-section"><h2>1. Vehicle & Driver</h2><div className="ops-fields compact-fields"><Field label="Vehicle Number *" value={vehicle} onChange={(value) => { setVehicle(formatVehicleNumber(value)); setVehicleMatchStatus(null) }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); attemptVehicleLookup() } }} onBlur={attemptVehicleLookup} placeholder="MH 12 AB 1234" error={errors.vehicle} autoFocus/><Field label="Vehicle Type *" select value={vehicleType} options={vehicleTypeOptions} onChange={(value) => { setVehicleType(value); setFeePaid(false); setEntryFeeRecord(null) }}/><Field label="Driver Name *" value={driverName} onChange={setDriverName} placeholder="Driver's full name"/><Field label="Driver Mobile *" value={driverMobile} onChange={setDriverMobile} placeholder="98765 43210"/><Field label="From Place *" value={fromPlace} onChange={setFromPlace} placeholder="City, State"/></div>{vehicleMatchStatus === 'matched' && <div className="lookup-success compact-lookup"><CheckCircle2 size={16}/><span><strong>Advance intimation matched</strong> — details filled in below.</span></div>}{vehicleMatchStatus === 'not-found' && <small className="field-hint">No advance intimation for this vehicle — enter manually.</small>}</section>
+      <section className="ops-section compact-section"><h2>2. Trader Information</h2>{recentTraders.length > 0 && <div className="quick-chips"><span>Recent:</span>{recentTraders.map((trader) => <button key={trader.code} type="button" className="quick-chip" onClick={() => setSelectedTrader(trader)}>{trader.name}</button>)}</div>}<TraderAutocomplete key={selectedTrader?.code || 'empty'} selected={selectedTrader} onSelect={setSelectedTrader} error={errors.trader}/>{selectedTrader && <div className="trader-fields compact-trader-fields"><ReadField label="Shop Name" value={selectedTrader.shop}/><ReadField label="License Number" value={selectedTrader.license}/><ReadField label="Status" value={selectedTrader.status}/></div>}</section>
+      <section className="ops-section commodities compact-section entry-grid-full"><div className="section-head"><div><h2>3. Commodity Information</h2></div><button className="button secondary" type="button" onClick={addLine}><Plus size={16}/> Add line</button></div>{errors.commodity && <p className="field-error">{errors.commodity}</p>}<div className="fast-commodity-lines">{lines.map((line, index) => <div className="fast-commodity-line" key={line.id}><strong className="line-index">{index + 1}</strong><CommodityAutocomplete value={line.query} onPick={(commodity) => updateLine(line.id, { commodity, query: `${commodity.code} · ${commodity.name}`, rate: commodity.rate || line.rate })}/><Field label="Bags *" type="number" value={line.bags} onChange={(value) => updateLine(line.id, { bags: value })}/><Field label="Wt / Bag (kg) *" type="number" value={line.weightPerBag} onChange={(value) => updateLine(line.id, { weightPerBag: value })}/><Field label="Rate (₹) *" type="number" value={line.rate} onChange={(value) => updateLine(line.id, { rate: value })}/><ReadField label="Total Weight" value={`${(Number(line.bags || 0) * Number(line.weightPerBag || 0)).toLocaleString('en-IN')} kg`}/><ReadField label="Amount" value={money(Number(line.bags || 0) * Number(line.weightPerBag || 0) * Number(line.rate || 0))}/><ReadField label="Estimated Value" value={money(Number(line.bags || 0) * Number(line.weightPerBag || 0) * Number(line.commodity?.rate || 0))}/><button className="line-delete" type="button" disabled={lines.length === 1} onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}><X size={16}/></button></div>)}</div></section>
+      <section className="ops-section upload-remarks compact-section"><DocumentControl document={document} setDocument={setDocument}/><label className="field"><span>4. Remarks</span><textarea value={remarks} onChange={(event) => setRemarks(event.target.value)}/></label></section>
+      <section className="ops-section fee-gate-section compact-section">
+        <div className="scan-gate-head">
+          <h2><IndianRupee size={18}/> 5. Goods Entry Fee</h2>
+          <p>Collect ₹{entryFee} before the receipt can be generated.</p>
+        </div>
+        <div className="fee-method-row">
+          <button type="button" className={`button ${feeMethod === 'Cash' ? 'primary' : 'secondary'}`} onClick={() => chooseFeeMethod('Cash')}>Cash</button>
+          <button type="button" className={`button ${feeMethod === 'QR' ? 'primary' : 'secondary'}`} onClick={() => chooseFeeMethod('QR')}>QR Code</button>
+          <strong className="fee-amount">₹{entryFee}</strong>
+        </div>
+        {feeMethod === 'QR' && !feePaid && <div className="fee-qr-box"><QrCode size={56}/><span>{qrCode}</span><small>A new QR code is generated for every entry</small></div>}
+        {!feePaid ? <button type="button" className="button primary" onClick={confirmFeePayment}><CheckCircle2 size={16}/> {feeMethod === 'QR' ? 'Confirm QR Payment Received' : 'Confirm Cash Received'}</button>
+          : <div className="gate-barrier valid compact-barrier"><CheckCircle2 size={22}/><div><strong>₹{entryFeeRecord?.amount ?? entryFee} Entry Fee Received</strong><span>{entryFeeRecord?.id} · Paid via {feeMethod}{feeMethod === 'QR' ? ` · ${qrCode}` : ''}</span></div></div>}
+        {errors.fee && <small className="field-error">{errors.fee}</small>}
+      </section>
+      <div className="entry-actionbar-inline entry-grid-full">
+        <div className="entry-actionbar-stats">
+          <div><span>Total Weight</span><strong>{totalWeight.toLocaleString('en-IN')} kg</strong></div>
+          <div><span>Amount</span><strong>{money(totalAmount)}</strong></div>
+          <div><span>Estimated Value</span><strong>{money(estimatedValue)}</strong></div>
+          <div><span className="info-label">Expected Fees <Info size={13} title={`APMC Market Fee (0.75%): ${money(marketFee)}\nGovernment Fee (0.50%): ${money(governmentFee)}`}/></span><strong>{money(expectedFees)}</strong></div>
+        </div>
+        <div className="entry-actionbar-actions">
+          <button className="button secondary" type="button" onClick={saveDraft}>Save Draft</button>
+          <button className="button primary" type="button" onClick={generate}><QrCode size={18}/> Generate Goods Entry Receipt</button>
+          <button className="button secondary" type="button" onClick={() => navigate('/entry-gate/dashboard')}>Cancel</button>
+        </div>
+        {draftMessage && <small className="entry-actionbar-note">{draftMessage}</small>}
       </div>
-      <div className="fee-method-row">
-        <button type="button" className={`button ${feeMethod === 'Cash' ? 'primary' : 'secondary'}`} onClick={() => chooseFeeMethod('Cash')}>Cash</button>
-        <button type="button" className={`button ${feeMethod === 'QR' ? 'primary' : 'secondary'}`} onClick={() => chooseFeeMethod('QR')}>QR Code</button>
-        <strong className="fee-amount">₹{entryFee}</strong>
-      </div>
-      {feeMethod === 'QR' && !feePaid && <div className="fee-qr-box"><QrCode size={64}/><span>{qrCode}</span><small>A new QR code is generated for every entry</small></div>}
-      {!feePaid ? <button type="button" className="button primary" onClick={confirmFeePayment}><CheckCircle2 size={16}/> {feeMethod === 'QR' ? 'Confirm QR Payment Received' : 'Confirm Cash Received'}</button>
-        : <div className="gate-barrier valid"><CheckCircle2 size={26}/><div><strong>₹{entryFeeRecord?.amount ?? entryFee} Entry Fee Received</strong><span>{entryFeeRecord?.id} · Paid via {feeMethod}{feeMethod === 'QR' ? ` · ${qrCode}` : ''}</span></div></div>}
-      {errors.fee && <small className="field-error">{errors.fee}</small>}
-    </section>
-    </div><aside className="entry-summary compact-summary"><p className="eyebrow">Automatic calculation</p><div><span>Total Weight</span><strong>{totalWeight.toLocaleString('en-IN')} kg</strong></div><div><span>Amount</span><strong>{money(totalAmount)}</strong></div><div><span>Estimated Value</span><strong>{money(estimatedValue)}</strong></div><div><span className="info-label">Expected Fees <Info size={13} title={`APMC Market Fee (0.75%): ${money(marketFee)}\nGovernment Fee (0.50%): ${money(governmentFee)}`}/></span><strong>{money(expectedFees)}</strong></div><button className="button secondary save-draft" type="button" onClick={saveDraft}>Save Draft</button><button className="button primary generate" type="button" onClick={generate}><QrCode size={18}/> Generate Goods Entry Receipt</button><button className="button secondary full-button" type="button" onClick={() => navigate('/entry-gate/dashboard')}>Cancel</button>{draftMessage && <small className="draft-note">{draftMessage}</small>}</aside></div>{showPass && <PassModal close={() => setShowPass(false)} vehicle={vehicle} trader={selectedTrader} weight={totalWeight} estimate={totalAmount} timestamp={`${arrivalDate}, ${arrivalTime}`} feeRecord={entryFeeRecord} ids={newIds}/>}</section> }
-function TraderAutocomplete({ selected, onSelect, error }) { const [query, setQuery] = useState(selected ? `${selected.code} · ${selected.name}` : ''); const [open, setOpen] = useState(false); const options = traders.filter((trader) => `${trader.code} ${trader.name}`.toLowerCase().includes(query.toLowerCase())); const choose = (trader) => { onSelect(trader); setQuery(`${trader.code} · ${trader.name}`); setOpen(false) }; return <div className="autocomplete"><label className="field"><span>Trader Code / Trader Name *</span><input value={query} onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); if (!event.target.value) onSelect(null) }} onKeyDown={(event) => { if (event.key === 'Enter' && options[0]) { event.preventDefault(); choose(options[0]) } }} placeholder="Search trader code or name" autoComplete="off"/>{error && <small className="field-error">{error}</small>}</label>{open && <div className="suggestions">{options.map((trader) => <button type="button" key={trader.code} onMouseDown={() => choose(trader)}><strong>{trader.code} · {trader.name}</strong><span>{trader.shop} · {trader.license}</span></button>)}{!options.length && <span>No registered trader found</span>}</div>}</div> }
+    </div>
+    {showPass && <PassModal close={() => setShowPass(false)} vehicle={vehicle} trader={selectedTrader} weight={totalWeight} estimate={totalAmount} timestamp={`${arrivalDate}, ${arrivalTime}`} feeRecord={entryFeeRecord} ids={newIds}/>}</section> }
+
+// Selected values are displayed as "CODE · Name" — normalize that back to "CODE Name" before
+// matching against the search index, otherwise re-focusing an already-selected field (e.g. after
+// an advance-intimation auto-fill) shows "not found" purely because of the middle-dot separator.
+const normalizeQuery = (value) => value.toLowerCase().replace(/\s*·\s*/g, ' ').trim()
+
+function TraderAutocomplete({ selected, onSelect, error }) { const [query, setQuery] = useState(selected ? `${selected.code} · ${selected.name}` : ''); const [open, setOpen] = useState(false); const options = traders.filter((trader) => `${trader.code} ${trader.name}`.toLowerCase().includes(normalizeQuery(query))); const choose = (trader) => { onSelect(trader); setQuery(`${trader.code} · ${trader.name}`); setOpen(false) }; return <div className="autocomplete"><label className="field"><span>Trader Code / Trader Name *</span><input value={query} onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); if (!event.target.value) onSelect(null) }} onKeyDown={(event) => { if (event.key === 'Enter' && options[0]) { event.preventDefault(); choose(options[0]) } }} placeholder="Search trader code or name" autoComplete="off"/>{error && <small className="field-error">{error}</small>}</label>{open && <div className="suggestions">{options.map((trader) => <button type="button" key={trader.code} onMouseDown={() => choose(trader)}><strong>{trader.code} · {trader.name}</strong><span>{trader.shop} · {trader.license}</span></button>)}{!options.length && <span>No registered trader found</span>}</div>}</div> }
 function CommodityAutocomplete({ value, onPick }) {
   const [query, setQuery] = useState(value)
   const [open, setOpen] = useState(false)
-  const options = commodities.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(query.toLowerCase()))
-  const exactMatch = options.some((item) => item.name.toLowerCase() === query.trim().toLowerCase())
+  const options = commodities.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(normalizeQuery(query)))
+  const exactMatch = options.some((item) => `${item.code} ${item.name}`.toLowerCase() === normalizeQuery(query))
   const choose = (item) => { setQuery(`${item.code} · ${item.name}`); onPick(item); setOpen(false) }
   const useTyped = () => { const name = query.trim(); if (!name) return; onPick({ code: 'CUSTOM', name, category: 'Other', rate: 0 }); setOpen(false) }
   return <div className="autocomplete commodity-search">
@@ -216,8 +263,8 @@ function CommodityAutocomplete({ value, onPick }) {
   </div>
 }
 function ReadField({ label, value }) { return <label className="field read-field"><span>{label}</span><output>{value}</output></label> }
-function DocumentControl({ document, setDocument }) { const add = (name) => setDocument({ name, size: '1.2 MB' }); return <div><h2>Supporting Documents</h2>{document ? <div className="document-row document-active"><FileText size={22}/><span><strong>{document.name}</strong><small>Attached · {document.size}</small></span><button className="icon-text" type="button"><Eye size={15}/> Preview</button><button className="icon-text" type="button" onClick={() => add('Purchase Bill Replacement.pdf')}><Upload size={15}/> Replace</button><button className="icon-text danger" type="button" onClick={() => setDocument(null)}><Trash2 size={15}/> Delete</button></div> : <div className="document-actions"><button className="button secondary" type="button" onClick={() => add('Purchase Bill PB-2026-4578.pdf')}><Upload size={16}/> Upload</button><button className="button secondary" type="button" onClick={() => add('Camera Capture 05-08-2026.jpg')}><Camera size={16}/> Camera Capture</button><span>Optional supporting bill or transport document</span></div>}</div> }
-function Field({ label, value, type = 'text', select, options, placeholder, hint, onChange, error }) { const { language } = useApp(); return <label className="field"><span>{translateLabel(label, language)}</span>{select ? <select value={value} onChange={(event) => onChange?.(event.target.value)}>{(options || []).map((option) => <option key={option}>{option}</option>)}</select> : <input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)}/>}{hint && <small className="field-hint">{hint}</small>}{error && <small className="field-error">{error}</small>}</label> }
+function DocumentControl({ document, setDocument }) { const add = (name) => setDocument({ name, size: '1.2 MB' }); return <div><h2>Supporting Documents</h2>{document ? <div className="document-row document-active"><FileText size={22}/><span><strong>{document.name}</strong><small>Attached · {document.size}</small></span><button className="icon-text" type="button"><Eye size={15}/> Preview</button><button className="icon-text" type="button" onClick={() => add('Purchase Bill Replacement.pdf')}><Upload size={15}/> Replace</button><button className="icon-text danger" type="button" onClick={() => setDocument(null)}><Trash2 size={15}/> Delete</button></div> : <div className="document-actions"><button className="button secondary" type="button" onClick={() => add('Purchase Bill PB-2026-4578.pdf')}><Upload size={16}/> Upload</button><button className="button secondary" type="button" onClick={() => add('Camera Capture 05-08-2026.jpg')}><Camera size={16}/> Camera Capture</button><span>Optional</span></div>}</div> }
+function Field({ label, value, type = 'text', select, options, placeholder, hint, onChange, onKeyDown, onBlur, error, autoFocus }) { const { language } = useApp(); return <label className="field"><span>{translateLabel(label, language)}</span>{select ? <select value={value} onChange={(event) => onChange?.(event.target.value)}>{(options || []).map((option) => <option key={option}>{option}</option>)}</select> : <input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} autoFocus={autoFocus}/>}{hint && <small className="field-hint">{hint}</small>}{error && <small className="field-error">{error}</small>}</label> }
 function PassModal({ close, vehicle, trader, weight, estimate, timestamp, feeRecord, ids }) {
   const number = ids?.number || pass.number
   const dmt = ids?.dmt || pass.dmt

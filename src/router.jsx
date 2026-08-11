@@ -6,7 +6,7 @@ import { useApp } from './state'
 import { translateLabel } from './i18n'
 import { EntryLogs, entryOperationsNav, EntryNotifications, LogDetail, NewEntry, OperationsDashboard } from './entryGateOperations'
 import { ExitDashboard, ExitLogDetail, ExitLogs, exitOperationsNav, ExitRegister } from './exitGateOperations'
-import { Billing, FeesSummary, InvoiceHistory, LocalPurchase, Notifications, Payments, ProductManagement, TraderDashboard, traderOperationsNav, TransactionHistory as TraderTransactionHistory } from './traderOperations'
+import { Billing, FeesSummary, InvoiceHistory, LocalPurchase, Notifications, Payments, ProductManagement, TraderDashboard, traderOperationsNav, TransactionHistory as TraderTransactionHistory, TruckIntimation } from './traderOperations'
 import { CommodityRates, FieldVisitsAndCases, InspectorDashboard, inspectorOperationsNav, InspectorReconciliationDashboard, InspectorTraderMaster } from './inspectorOperations'
 import { AccountsDashboard, AccountsNotifications, accountsOperationsNav, FeeLedger, ManualPaymentEntry, MonthlyClosingReport, ReceiptManagement } from './accountsOperations'
 import { BankReconciliation, CircularsAndAnnouncements, FinancialMonitoring, InspectionMonitoring, ManagementDashboard, ManagementNotifications, ManagementReports, managementOperationsNav, MarketOperations, TraderApproval, TraderMonitoring } from './managementOperations'
@@ -66,7 +66,7 @@ const exitGateChildren = [
   { path: 'dashboard', element: <ExitDashboard /> }, { path: 'exit-register', element: <ExitRegister /> }, { path: 'logs', element: <ExitLogs /> }, { path: 'logs/:entryId', element: <ExitLogDetail /> },
 ]
 const traderChildren = [
-  { path: 'dashboard', element: <TraderDashboard /> }, { path: 'billing', element: <Billing /> }, { path: 'invoices', element: <InvoiceHistory /> }, { path: 'local-purchase', element: <LocalPurchase /> }, { path: 'fees', element: <FeesSummary /> }, { path: 'products', element: <ProductManagement /> }, { path: 'payments', element: <Payments /> }, { path: 'receipts', element: <Navigate to="/trader/payments" replace /> }, { path: 'transactions', element: <TraderTransactionHistory /> }, { path: 'notifications', element: <Notifications /> },
+  { path: 'dashboard', element: <TraderDashboard /> }, { path: 'truck-intimation', element: <TruckIntimation /> }, { path: 'billing', element: <Billing /> }, { path: 'invoices', element: <InvoiceHistory /> }, { path: 'local-purchase', element: <LocalPurchase /> }, { path: 'fees', element: <FeesSummary /> }, { path: 'products', element: <ProductManagement /> }, { path: 'payments', element: <Payments /> }, { path: 'receipts', element: <Navigate to="/trader/payments" replace /> }, { path: 'transactions', element: <TraderTransactionHistory /> }, { path: 'notifications', element: <Notifications /> },
 ]
 const inspectorChildren = [
   { path: 'dashboard', element: <InspectorDashboard /> }, { path: 'field-visit', element: <FieldVisitsAndCases /> }, { path: 'daily-rates', element: <CommodityRates /> }, { path: 'reconciliation', element: <InspectorReconciliationDashboard /> }, { path: 'trader-master', element: <InspectorTraderMaster /> },

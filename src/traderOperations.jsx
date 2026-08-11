@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Bell, Camera, CheckCircle2, ClipboardList, CreditCard, Download, Eye, FileText, History, LayoutDashboard, Lock, Package, Percent, Plus, Printer, QrCode, Receipt as ReceiptIcon, Search, ShoppingBag, Trash2, Unlock, Upload, X } from 'lucide-react'
+import { Bell, Camera, CheckCircle2, ClipboardList, CreditCard, Download, Eye, FileText, History, LayoutDashboard, Lock, Package, Percent, Plus, Printer, QrCode, Receipt as ReceiptIcon, Search, ShoppingBag, Trash2, Truck, Unlock, Upload, X } from 'lucide-react'
 import { getActiveRate, todayDateKey } from './commodityRates'
 import { addInvoice, cancelInvoice, invoiceItems, nextInvoiceNo, updateInvoice, useInvoices } from './traderInvoices'
 import { useGoodsMovementSummary } from './goodsMovement'
@@ -16,9 +16,13 @@ import { gstForCommodity } from './gstRates'
 import { amountInWords } from './numberToWords'
 import { addReceipt, getLedger, nextReceiptNo, useReceipts } from './accountsOperations'
 import { FeeReceiptTemplate } from './feeReceiptTemplate'
+import { useActiveCommodityNames } from './masterCommodities'
+import { useActiveVehicleTypes } from './vehicleMaster'
+import { addIntimation, nextIntimationMemo, useIntimations } from './entryIntimations'
 
 export const traderOperationsNav = [
   { label: 'Dashboard', path: '/trader/dashboard', icon: LayoutDashboard },
+  { label: 'Truck Intimation', path: '/trader/truck-intimation', icon: Truck },
   { label: 'Billing', path: '/trader/billing', icon: FileText },
   { label: 'Invoice History', path: '/trader/invoices', icon: History },
   { label: 'Local Purchase', path: '/trader/local-purchase', icon: ShoppingBag },
@@ -134,9 +138,9 @@ function Select({ label, value, options, onChange, full = false }) { return <lab
 function PassItem({ label, value }) { return <div><span>{label}</span><strong>{value}</strong></div> }
 function Status({ children }) {
   const { language } = useApp()
-  const tone = ['Generated', 'Paid', 'Success', 'Read', 'Verified'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
+  const tone = ['Generated', 'Paid', 'Success', 'Read', 'Verified', 'Arrived'].includes(children) ? { background: '#e3f4ea', color: '#1f7a52' }
     : ['Cancelled', 'Failed'].includes(children) ? { background: '#fbe4e0', color: '#a4402c' }
-    : ['Draft', 'Pending', 'Info', 'Unread', 'No Fees Due'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
+    : ['Draft', 'Pending', 'Info', 'Unread', 'No Fees Due', 'Pending Arrival'].includes(children) ? { background: '#e3f0f4', color: '#29647a' }
     : { background: '#fff3d8', color: '#b45309' }
   return <span className="status" style={tone}>{translateLabel(children, language)}</span>
 }
@@ -284,6 +288,85 @@ function ProductSearch({ query, onQueryChange, error }) {
     </label>
     {open && <div className="suggestions">{options.map((row) => <button type="button" key={row.id} onMouseDown={() => { onQueryChange({ pick: row }); setOpen(false) }}><strong>{row.commodity} · {row.type}</strong><span>{row.unit} · Reference {money(row.price)}</span></button>)}{!options.length && <span>No matching product — add it in Product Management</span>}</div>}
   </div>
+}
+
+const emptyIntimationForm = (vehicleType) => ({ vehicle: '', vehicleType, driverName: '', driverMobile: '', fromPlace: '' })
+const emptyIntimationItem = (commodity) => ({ id: billingUid(), commodity, bags: '', weightPerBag: '' })
+
+export function TruckIntimation() {
+  const commodityTypes = useActiveCommodityNames()
+  const activeVehicleTypes = useActiveVehicleTypes()
+  const vehicleTypeOptions = activeVehicleTypes.length ? activeVehicleTypes.map((row) => row.type) : ['Goods Carrier / Truck', 'Mini Truck', 'Tempo', 'Tractor', 'Pickup', 'Container', 'Other']
+  const myIntimations = useIntimations().filter((row) => row.trader === currentTrader.name)
+  const [form, setForm] = useState(() => emptyIntimationForm(vehicleTypeOptions[0]))
+  const [items, setItems] = useState(() => [emptyIntimationItem(commodityTypes[0])])
+  const [errors, setErrors] = useState({})
+  const [created, setCreated] = useState(null)
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }))
+  const updateItem = (id, patch) => setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item))
+  const addItem = () => setItems((current) => [...current, emptyIntimationItem(commodityTypes[0])])
+  const removeItem = (id) => setItems((current) => current.filter((item) => item.id !== id))
+  const validate = () => {
+    const next = {}
+    if (!/^[A-Z]{2}\s?\d{2}\s?[A-Z]{1,3}\s?\d{4}$/i.test(form.vehicle.trim())) next.vehicle = 'Enter a valid vehicle number, e.g. MH 43 BK 7812.'
+    if (!form.driverName.trim()) next.driverName = 'Enter driver name.'
+    if (!form.driverMobile.trim()) next.driverMobile = 'Enter driver mobile number.'
+    if (!form.fromPlace.trim()) next.fromPlace = 'Enter from place.'
+    if (items.some((item) => !item.bags || Number(item.bags) <= 0 || !item.weightPerBag || Number(item.weightPerBag) <= 0)) next.items = 'Enter bags and weight per bag for every commodity.'
+    return next
+  }
+  const submit = () => {
+    const next = validate(); setErrors(next); if (Object.keys(next).length) return
+    const now = new Date()
+    const row = addIntimation({
+      memo: nextIntimationMemo(), trader: currentTrader.name, vehicle: form.vehicle.trim().toUpperCase(), vehicleType: form.vehicleType,
+      driverName: form.driverName.trim(), driverMobile: form.driverMobile.trim(), fromPlace: form.fromPlace.trim(),
+      items: items.map((item) => ({ commodity: item.commodity, bags: Number(item.bags), weightPerBag: Number(item.weightPerBag) })),
+      createdAt: `${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}`,
+      status: 'Pending Arrival',
+    })
+    setCreated(row)
+    setForm(emptyIntimationForm(vehicleTypeOptions[0])); setItems([emptyIntimationItem(commodityTypes[0])]); setErrors({})
+  }
+  return <section>
+    <Head title="Truck Intimation"/>
+    <p className="muted" style={{ marginTop: '-.7rem' }}>Notify the Entry Gate before your truck leaves — enter the vehicle number here and share it with your driver. The gate operator's New Entry form fills in automatically the moment that vehicle number is typed.</p>
+    <section className="ops-section">
+      <h2>New Truck Intimation</h2>
+      <div className="form-grid">
+        <Field label="Vehicle Number *" value={form.vehicle} onChange={(value) => update({ vehicle: value.toUpperCase() })} error={errors.vehicle} placeholder="MH 43 BK 7812"/>
+        <Select label="Vehicle Type *" value={form.vehicleType} options={vehicleTypeOptions} onChange={(value) => update({ vehicleType: value })}/>
+        <Field label="Driver Name *" value={form.driverName} onChange={(value) => update({ driverName: value })} error={errors.driverName} placeholder="Driver's full name"/>
+        <Field label="Driver Mobile *" value={form.driverMobile} onChange={(value) => update({ driverMobile: value })} error={errors.driverMobile} placeholder="98765 43210"/>
+        <Field label="From Place *" value={form.fromPlace} onChange={(value) => update({ fromPlace: value })} error={errors.fromPlace} placeholder="City, State" full/>
+      </div>
+    </section>
+    <section className="ops-section">
+      <div className="section-head"><div><h2>Commodities</h2><p>What this truck is bringing in.</p></div><button className="button secondary" type="button" onClick={addItem}><Plus size={16}/> Add Commodity</button></div>
+      {errors.items && <p className="field-error">{errors.items}</p>}
+      <div className="invoice-item-lines">{items.map((item, index) => <div className="invoice-item-line" key={item.id}>
+        <div className="invoice-item-head"><strong>Commodity {index + 1}</strong>{items.length > 1 && <button className="line-delete" type="button" onClick={() => removeItem(item.id)}><X size={16}/></button>}</div>
+        <div className="form-grid">
+          <Select label="Commodity *" value={item.commodity} options={commodityTypes} onChange={(value) => updateItem(item.id, { commodity: value })}/>
+          <Field label="Bags *" type="number" value={item.bags} onChange={(value) => updateItem(item.id, { bags: value })} placeholder="48"/>
+          <Field label="Weight / Bag (kg) *" type="number" value={item.weightPerBag} onChange={(value) => updateItem(item.id, { weightPerBag: value })} placeholder="25"/>
+        </div>
+      </div>)}</div>
+    </section>
+    <div className="page-actions form-submit-row" style={{ justifyContent: 'flex-end' }}>
+      <button className="button primary" type="button" onClick={submit}><CheckCircle2 size={18}/> Generate Intimation</button>
+    </div>
+    {created && <div className="modal-backdrop" role="dialog" aria-modal="true"><section className="pass-modal exit-success"><button className="modal-close" onClick={() => setCreated(null)}><X size={19}/></button>
+      <div className="success-head"><CheckCircle2 size={42}/><div><p>TRUCK INTIMATION SAVED</p><h2>Vehicle {created.vehicle} Registered</h2><span>Share the vehicle number with your driver — the Entry Gate fetches these details automatically on arrival.</span></div></div>
+      <div className="modal-pass-grid"><PassItem label="Vehicle Number" value={created.vehicle}/><PassItem label="Driver" value={created.driverName}/><PassItem label="From" value={created.fromPlace}/><PassItem label="Commodities" value={created.items.map((item) => item.commodity).join(', ')}/><PassItem label="Reference No." value={created.memo}/><PassItem label="Created" value={created.createdAt}/></div>
+      <div className="modal-actions"><button className="button primary" onClick={() => setCreated(null)}>Create Another</button></div>
+    </section></div>}
+    <article className="panel">
+      <PanelTitle title="My Truck Intimations" note="Vehicles you've registered ahead of arrival"/>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Vehicle</th><th>Driver</th><th>From</th><th>Commodities</th><th>Created</th><th>Status</th></tr></thead><tbody>{myIntimations.map((row) => <tr key={row.memo}><td>{row.vehicle}</td><td>{row.driverName}</td><td>{row.fromPlace}</td><td>{row.items.map((item) => item.commodity).join(', ')}</td><td>{row.createdAt}</td><td><Status>{row.status}</Status></td></tr>)}</tbody></table></div>
+      {!myIntimations.length && <p className="muted">No truck intimations yet.</p>}
+    </article>
+  </section>
 }
 
 export function Billing() {
